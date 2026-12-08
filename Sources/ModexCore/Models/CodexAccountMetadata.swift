@@ -32,11 +32,29 @@ public struct CodexAccountLimits: Decodable, Equatable, Sendable {
         public let title: String?
         public let description: String?
     }
+
+    /// The named buckets and the legacy response can overlap. The indexed view
+    /// is authoritative for a matching ID, and unrelated pools remain separate.
+    public var displayBuckets: [(id: String, bucket: Bucket)] {
+        var buckets = rateLimitsByLimitId ?? [:]
+        if let rateLimits {
+            let id = rateLimits.displayID
+            if buckets[id] == nil { buckets[id] = rateLimits }
+        }
+        return buckets.sorted { ($0.key == "codex" ? 0 : 1, $0.key) < ($1.key == "codex" ? 0 : 1, $1.key) }
+            .map { (id: $0.key, bucket: $0.value) }
+    }
+
     public var generalBucket: Bucket? {
         if let bucket = rateLimitsByLimitId?["codex"] { return bucket }
         guard let bucket = rateLimits, bucket.value.isGeneralAccountLimit else { return nil }
         return bucket
     }
+
+    public var planType: String? {
+        generalBucket?.planType ?? rateLimits?.planType ?? displayBuckets.lazy.compactMap { $0.bucket.planType }.first
+    }
+
     public struct Credits: Decodable, Equatable, Sendable {
         public let balance: String?
         public let hasCredits: Bool?
@@ -49,12 +67,24 @@ public struct CodexAccountLimits: Decodable, Equatable, Sendable {
         public let resetsAt: Int?
     }
     public struct Window: Decodable, Equatable, Sendable {
-        public let usedPercent: Double
+        public let usedPercent: Double?
         public let windowDurationMins: Int?
         public let resetsAt: Int?
-        public var value: CodexRateLimitWindow {
-            CodexRateLimitWindow(usedPercent: usedPercent, windowMinutes: windowDurationMins,
-                                resetsAt: resetsAt.map { Date(timeIntervalSince1970: Double($0)) })
+        public var resetDate: Date? { resetsAt.map { Date(timeIntervalSince1970: Double($0)) } }
+        public var value: CodexRateLimitWindow? {
+            usedPercent.map { CodexRateLimitWindow(usedPercent: $0, windowMinutes: windowDurationMins, resetsAt: resetDate) }
+        }
+
+        fileprivate func merging(_ update: Self?) -> Self {
+            guard let update else { return self }
+            // A changed duration identifies a different window. Do not reuse its
+            // old remaining percentage or reset time.
+            if let previous = windowDurationMins, let next = update.windowDurationMins, previous != next {
+                return update
+            }
+            return Self(usedPercent: update.usedPercent ?? usedPercent,
+                windowDurationMins: update.windowDurationMins ?? windowDurationMins,
+                resetsAt: update.resetsAt ?? resetsAt)
         }
     }
     public struct Bucket: Decodable, Equatable, Sendable {
@@ -68,6 +98,14 @@ public struct CodexAccountLimits: Decodable, Equatable, Sendable {
         public var spendControlReached: Bool?
         public var individualLimit: SpendControl?
         public var credits: Credits?
+
+        fileprivate var displayID: String { limitId ?? (value.isGeneralAccountLimit ? "codex" : limitName ?? "") }
+
+        public func displayName(id: String) -> String? {
+            let name = limitName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let name, !name.isEmpty { return name }
+            return id == "codex" || id.isEmpty ? nil : id
+        }
         public var reachedReasonKey: String? {
             guard let rateLimitReachedType else { return nil }
             switch rateLimitReachedType {
@@ -86,8 +124,8 @@ public struct CodexAccountLimits: Decodable, Equatable, Sendable {
             result.limitId = update.limitId ?? limitId
             result.limitName = update.limitName ?? limitName
             result.planType = update.planType ?? planType
-            result.primary = update.primary ?? primary
-            result.secondary = update.secondary ?? secondary
+            result.primary = primary?.merging(update.primary) ?? update.primary
+            result.secondary = secondary?.merging(update.secondary) ?? update.secondary
             result.rateLimitReachedType = update.rateLimitReachedType ?? rateLimitReachedType
             result.normalModelSlug = update.normalModelSlug ?? normalModelSlug
             result.spendControlReached = update.spendControlReached ?? spendControlReached
@@ -97,7 +135,8 @@ public struct CodexAccountLimits: Decodable, Equatable, Sendable {
         }
     }
     public var generalLimits: CodexRateLimits? {
-        generalBucket?.value
+        guard let limits = generalBucket?.value, limits.primary != nil || limits.secondary != nil else { return nil }
+        return limits
     }
     /// Notifications are patches, not full reads. Explicit false is authoritative;
     /// absent/null values never imply recovery or erase known metadata.
@@ -109,7 +148,18 @@ public struct CodexAccountLimits: Decodable, Equatable, Sendable {
         if let updateCredits = update.rateLimitResetCredits {
             result.rateLimitResetCredits = rateLimitResetCredits?.merging(updateCredits) ?? updateCredits
         }
-        if let bucket = update.rateLimits { result.rateLimits = rateLimits?.merging(bucket) ?? bucket }
+        if let bucket = update.rateLimits {
+            let legacyID = rateLimits?.displayID ?? "codex"
+            let id = bucket.limitId ?? (bucket.limitName == nil ? legacyID : bucket.displayID)
+            if rateLimits == nil || id == legacyID {
+                result.rateLimits = rateLimits?.merging(bucket) ?? bucket
+            }
+            if result.rateLimitsByLimitId?[id] != nil || id != legacyID {
+                let merged = result.rateLimitsByLimitId?[id]?.merging(bucket) ?? bucket
+                if result.rateLimitsByLimitId == nil { result.rateLimitsByLimitId = [:] }
+                result.rateLimitsByLimitId?[id] = merged
+            }
+        }
         for (key, bucket) in update.rateLimitsByLimitId ?? [:] {
             if result.rateLimitsByLimitId == nil { result.rateLimitsByLimitId = [:] }
             let merged = result.rateLimitsByLimitId?[key]?.merging(bucket) ?? bucket

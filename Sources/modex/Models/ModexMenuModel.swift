@@ -47,6 +47,7 @@ final class ModexMenuModel: ObservableObject {
 
     var canRequestAgentInsights: Bool {
         settings.intelligence.enabled && settings.intelligence.provider != .off
+            && !settings.intelligence.isModelUnavailable(in: intelligenceCapabilities)
     }
 
     var lastReadStatus: String {

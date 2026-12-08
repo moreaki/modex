@@ -9,7 +9,7 @@ struct CodexAccountMetadataView: View {
     var body: some View {
         Button { showingDetails.toggle() } label: {
             HStack {
-                Label(metadata.limits?.generalBucket?.planType == nil ? ModexStrings.text("account.title") : plan,
+                Label(CodexAccountReportFormatter.planLabelKey(metadata.limits?.planType) == nil ? ModexStrings.text("account.title") : plan,
                       systemImage: "person.crop.circle")
                 Text(availability)
                 Spacer()
@@ -42,10 +42,18 @@ struct CodexAccountMetadataView: View {
                             .font(.system(size: 10)).foregroundStyle(palette.secondaryText)
                     }
                     Divider()
+                    if buckets.isEmpty {
+                        Text(ModexStrings.format("account.metricUnavailable", ModexStrings.text("account.planLimits")))
+                            .foregroundStyle(palette.secondaryText)
+                    }
                     ForEach(buckets, id: \.0) { key, bucket in
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(key == "codex" ? ModexStrings.text("account.planLimits") : bucket.limitName ?? key)
+                            Text(bucket.displayName(id: key) ?? ModexStrings.text("account.planLimits"))
                                 .font(.subheadline.bold())
+                            if bucket.primary == nil && bucket.secondary == nil {
+                                Text(ModexStrings.format("account.metricUnavailable", ModexStrings.text("account.quotaWindow")))
+                                    .foregroundStyle(palette.secondaryText)
+                            }
                             if let primary = bucket.primary { window(primary) }
                             if let secondary = bucket.secondary { window(secondary) }
                             if let reason = bucket.reachedReasonKey { Text(ModexStrings.text(reason)) }
@@ -93,7 +101,7 @@ struct CodexAccountMetadataView: View {
         }
     }
 
-    private var plan: String { ModexAccountPresentation.plan(metadata.limits?.generalBucket?.planType) }
+    private var plan: String { ModexAccountPresentation.plan(metadata.limits?.planType) }
 
     private var resetCredits: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -134,26 +142,28 @@ struct CodexAccountMetadataView: View {
         }
     }
     private var buckets: [(String, CodexAccountLimits.Bucket)] {
-        if let buckets = metadata.limits?.rateLimitsByLimitId, !buckets.isEmpty {
-            return buckets.sorted { ($0.key == "codex" ? 0 : 1, $0.key) < ($1.key == "codex" ? 0 : 1, $1.key) }.map { ($0.key, $0.value) }
-        }
-        guard let bucket = metadata.limits?.rateLimits else { return [] }
-        return [(bucket.limitId ?? "Codex", bucket)]
+        metadata.limits?.displayBuckets ?? []
     }
     private func window(_ window: CodexAccountLimits.Window) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(ModexAccountPresentation.windowTitle(window.windowDurationMins))
                 Spacer()
-                Text(ModexStrings.format("account.remaining", ModexStrings.decimal(window.value.leftPercent, maximumFractionDigits: 1)))
+                Text(window.value.map { ModexStrings.format("account.remaining", ModexStrings.decimal($0.leftPercent, maximumFractionDigits: 1)) }
+                    ?? ModexStrings.text("overview.contextUnavailable"))
                     .monospacedDigit()
             }
-            ProgressView(value: window.value.leftPercent, total: 100).tint(palette.accent)
-                .accessibilityLabel(Text(ModexAccountPresentation.windowTitle(window.windowDurationMins)))
-            if let date = window.value.resetsAt {
+            if let value = window.value {
+                ProgressView(value: value.leftPercent, total: 100).tint(palette.accent)
+                    .accessibilityLabel(Text(ModexAccountPresentation.windowTitle(window.windowDurationMins)))
+            }
+            if let date = window.resetDate {
                 Text(ModexAccountPresentation.resetTime(date))
                     .font(.system(size: 11)).foregroundStyle(palette.secondaryText)
                     .help(ModexAccountPresentation.date(date))
+            } else {
+                Text(ModexStrings.format("account.metricUnavailable", ModexStrings.text("account.resetDate")))
+                    .font(.system(size: 11)).foregroundStyle(palette.secondaryText)
             }
         }
     }

@@ -37,6 +37,10 @@ public actor LocalCodexAppServerClient {
     private var executable: String?
     private var executableIdentity: String?
     private var generation = UUID()
+    private var accountHistoryRevision = UUID()
+    private var codexHome: String?
+    private var sessionAuthFile: AuthFileIdentity?
+    private var rateLimitAccountID: String?
     private var nextID = 0
     private var pending: [Int: Pending] = [:]
     private var subscribers: [UUID: AsyncStream<Notification>.Continuation] = [:]
@@ -80,6 +84,8 @@ public actor LocalCodexAppServerClient {
 
     public func shutdown() {
         generation = UUID()
+        accountHistoryRevision = UUID()
+        rateLimitAccountID = nil
         initialization?.cancel()
         initialization = nil
         reader?.cancel()
@@ -195,9 +201,63 @@ public actor LocalCodexAppServerClient {
         {"clientInfo":{"name":"modex","version":"\(ModexApplicationVersion.current)"},"capabilities":{"experimentalApi":true}}
         """.utf8)
         let result = try await send("initialize", parameters: initialize, timeoutSeconds: timeoutSeconds)
-        struct Initialized: Decodable { let userAgent: String? }
-        userAgent = (try? JSONDecoder().decode(Initialized.self, from: result).userAgent) ?? "Codex"
+        struct Initialized: Decodable { let userAgent: String?; let codexHome: String? }
+        let initialized = try? JSONDecoder().decode(Initialized.self, from: result)
+        userAgent = initialized?.userAgent ?? "Codex"
+        codexHome = initialized?.codexHome
+        sessionAuthFile = AuthFileIdentity(codexHome: codexHome)
         try input?.write(contentsOf: Data("{\"method\":\"initialized\"}\n".utf8))
+    }
+
+    struct AccountHistoryConnection: Sendable {
+        let revision: UUID
+        let userAgent: String
+        let codexHome: String?
+    }
+
+    func accountHistoryConnection(executablePath: String, timeoutSeconds: Int) async throws -> AccountHistoryConnection {
+        try await connect(executablePath: executablePath, timeoutSeconds: timeoutSeconds)
+        // Codex can retain cached auth after a different process switches its
+        // login. A changed credential file invalidates this server's scope.
+        if sessionAuthFile != AuthFileIdentity(codexHome: codexHome) {
+            shutdown()
+            try await connect(executablePath: executablePath, timeoutSeconds: timeoutSeconds)
+        }
+        guard executable == executablePath, process?.isRunning == true else {
+            throw LocalCodexAppServerError.disconnected
+        }
+        return AccountHistoryConnection(revision: accountHistoryRevision, userAgent: userAgent, codexHome: codexHome)
+    }
+
+    func isCurrentAccountHistory(_ revision: UUID) -> Bool {
+        accountHistoryRevision == revision && process?.isRunning == true
+            && sessionAuthFile == AuthFileIdentity(codexHome: codexHome)
+    }
+
+    func accountHistoryRequest<Response: Decodable & Sendable>(
+        _ method: String, parameters: Data, revision: UUID, timeoutSeconds: Int
+    ) async throws -> Response {
+        guard isCurrentAccountHistory(revision) else { throw LocalCodexAppServerError.disconnected }
+        let data = try await send(method, parameters: parameters, timeoutSeconds: timeoutSeconds)
+        guard isCurrentAccountHistory(revision) else { throw LocalCodexAppServerError.disconnected }
+        return try JSONDecoder().decode(Response.self, from: data)
+    }
+
+    private struct AuthFileIdentity: Equatable {
+        let inode: UInt64?
+        let size: UInt64?
+        let modifiedAt: Date?
+
+        init?(codexHome: String?) {
+            guard let codexHome, codexHome.hasPrefix("/"),
+                  let attributes = try? FileManager.default.attributesOfItem(
+                    atPath: URL(fileURLWithPath: codexHome).appendingPathComponent("auth.json").path
+                  )
+            else { return nil }
+            inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
+            size = (attributes[.size] as? NSNumber)?.uint64Value
+            modifiedAt = attributes[.modificationDate] as? Date
+        }
     }
 
     private nonisolated static func armRead(_ handle: FileHandle, continuation: AsyncStream<Data>.Continuation) {
@@ -256,6 +316,13 @@ public actor LocalCodexAppServerClient {
                 finish(id, result: .success(data))
             } else { return false }
         } else if let method = object["method"] as? String {
+            let fields = object["params"] as? [String: Any]
+            if method == "account/updated", fields?["reason"] as? String != "workspaceRoutingReady" {
+                accountHistoryRevision = UUID()
+            } else if method == "account/rateLimits/updated", let accountID = fields?["accountId"] as? String {
+                if let previous = rateLimitAccountID, previous != accountID { accountHistoryRevision = UUID() }
+                rateLimitAccountID = accountID
+            }
             let params = (try? JSONSerialization.data(withJSONObject: object["params"] ?? [:])) ?? Data("{}".utf8)
             emit(method: method, parameters: params)
         }

@@ -188,6 +188,11 @@ struct ModexIntelligenceSettings: Equatable, Sendable {
         return settings
     }
 
+    func isModelUnavailable(in capabilities: LocalCodexCapabilities?) -> Bool {
+        guard let capabilities else { return false }
+        return capabilities.model(model) == nil
+    }
+
     func selecting(_ model: LocalCodexModelCapability) -> Self {
         var result = self
         result.modelSelectionVersion = 1
@@ -275,6 +280,7 @@ struct ModexParserTuningSettings: Equatable, Sendable {
 struct ModexAppSettings: Equatable, Sendable {
     var refreshIntervalSeconds: TimeInterval
     var includeArchivedSessions: Bool
+    var currentCodexAccountOnly: Bool
     var scanCacheEnabled: Bool
     var contextThresholds: ModexContextThresholds
     var colorTheme: ModexColorTheme
@@ -286,6 +292,7 @@ struct ModexAppSettings: Equatable, Sendable {
     static let `default` = ModexAppSettings(
         refreshIntervalSeconds: ModexMonitorConfiguration.defaultRefreshIntervalSeconds,
         includeArchivedSessions: false,
+        currentCodexAccountOnly: false,
         scanCacheEnabled: true,
         contextThresholds: .default,
         colorTheme: .system,
@@ -304,7 +311,8 @@ struct ModexAppSettings: Equatable, Sendable {
             scanCacheEnabled: scanCacheEnabled,
             accountRateLimitsExecutablePath: intelligence.codexExecutablePath,
             accountRateLimitsTimeoutSeconds: min(intelligence.timeoutSeconds, 15),
-            fetchAccountRateLimits: false
+            fetchAccountRateLimits: false,
+            currentCodexAccountOnly: currentCodexAccountOnly
         )
     }
 
@@ -312,6 +320,7 @@ struct ModexAppSettings: Equatable, Sendable {
         ModexAppSettings(
             refreshIntervalSeconds: min(max(refreshIntervalSeconds, 10), 300),
             includeArchivedSessions: includeArchivedSessions,
+            currentCodexAccountOnly: currentCodexAccountOnly,
             scanCacheEnabled: scanCacheEnabled,
             contextThresholds: contextThresholds.normalized(),
             colorTheme: colorTheme,
@@ -328,6 +337,7 @@ final class ModexSettingsStore {
     private enum Key {
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let includeArchivedSessions = "includeArchivedSessions"
+        static let currentCodexAccountOnly = "currentCodexAccountOnly"
         static let scanCacheEnabled = "scanCacheEnabled"
         static let yellowPercent = "contextYellowPercent"
         static let orangePercent = "contextOrangePercent"
@@ -365,6 +375,10 @@ final class ModexSettingsStore {
             includeArchivedSessions: bool(
                 forKey: Key.includeArchivedSessions,
                 defaultValue: defaults.includeArchivedSessions
+            ),
+            currentCodexAccountOnly: bool(
+                forKey: Key.currentCodexAccountOnly,
+                defaultValue: defaults.currentCodexAccountOnly
             ),
             scanCacheEnabled: bool(
                 forKey: Key.scanCacheEnabled,
@@ -449,6 +463,7 @@ final class ModexSettingsStore {
         let settings = settings.normalized()
         defaults.set(settings.refreshIntervalSeconds, forKey: Key.refreshIntervalSeconds)
         defaults.set(settings.includeArchivedSessions, forKey: Key.includeArchivedSessions)
+        defaults.set(settings.currentCodexAccountOnly, forKey: Key.currentCodexAccountOnly)
         defaults.set(settings.scanCacheEnabled, forKey: Key.scanCacheEnabled)
         defaults.set(settings.contextThresholds.yellowPercent, forKey: Key.yellowPercent)
         defaults.set(settings.contextThresholds.orangePercent, forKey: Key.orangePercent)

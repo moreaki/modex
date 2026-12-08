@@ -23,21 +23,13 @@ enum ModexAccountPresentation {
     }
 
     static func plan(_ value: String?) -> String {
-        guard let value else { return ModexStrings.text("overview.contextUnavailable") }
-        switch value {
-        case "pro", "plus", "free", "go", "business", "enterprise", "edu":
-            return ModexStrings.text("account.plan.\(value)")
-        default: return ModexStrings.text("overview.contextUnavailable")
-        }
+        ModexStrings.text(CodexAccountReportFormatter.planLabelKey(value) ?? "overview.contextUnavailable")
     }
 
     static func windowTitle(_ minutes: Int?) -> String {
-        switch minutes {
-        case 10_080: return ModexStrings.text("account.weeklyLimit")
-        case 300: return ModexStrings.text("account.fiveHourLimit")
-        case .some(let minutes): return ModexStrings.format("account.otherLimit", minutes)
-        case nil: return ModexStrings.text("account.planLimits")
-        }
+        let key = CodexAccountReportFormatter.windowLabelKey(minutes)
+        if key == "account.otherLimit", let minutes { return ModexStrings.format(key, minutes) }
+        return ModexStrings.text(key)
     }
 
     static func resetTime(_ date: Date, now: Date = Date()) -> String {

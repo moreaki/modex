@@ -13,6 +13,7 @@ struct ModexDesktopApplication: App {
                 onOpenCodexFolder: controller.openCodexFolder,
                 onFlushScanCache: controller.flushScanCache,
                 onTestIntelligenceConnection: controller.testIntelligenceConnection,
+                onRefreshIntelligenceModels: controller.refreshIntelligenceModels,
                 onRequestAgentInsight: controller.requestAgentInsight,
                 onFlushAgentInsightCache: controller.flushAgentInsightCache,
                 onSettingsChange: controller.apply,
@@ -182,13 +183,13 @@ private struct ModexMenuBarHoverCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if let primary = summary.latestRateLimits?.primary {
                         valueRow(
-                            rateLimitShortLabel(primary, fallbackKey: "column.primaryLimit.title"),
+                            ModexAccountPresentation.windowTitle(primary.windowMinutes),
                             limitValue(primary)
                         )
                     }
                     if let secondary = summary.latestRateLimits?.secondary {
                         valueRow(
-                            rateLimitShortLabel(secondary, fallbackKey: "column.secondaryLimit.title"),
+                            ModexAccountPresentation.windowTitle(secondary.windowMinutes),
                             limitValue(secondary)
                         )
                     }
@@ -260,15 +261,4 @@ private struct ModexMenuBarHoverCard: View {
         formatter.timeStyle = .short
         return formatter
     }()
-}
-
-private func rateLimitShortLabel(_ window: CodexRateLimitWindow, fallbackKey: String) -> String {
-    switch window.windowMinutes {
-    case 300:
-        return ModexStrings.text("column.primaryLimit.title")
-    case 10_080:
-        return ModexStrings.text("column.secondaryLimit.title")
-    default:
-        return ModexStrings.text(fallbackKey)
-    }
 }

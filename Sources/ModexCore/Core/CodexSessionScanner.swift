@@ -80,12 +80,13 @@ public final class CodexSessionScanner {
         limit: Int? = nil,
         initialBatchSize: Int = 7,
         cache: CodexSessionScanCache? = nil,
+        allowedThreadPaths: [String: String]? = nil,
         onProgress: (@Sendable (CodexScanResult) async -> Void)? = nil
     ) async throws -> CodexScanResult {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let resourceStart = ProcessResourceSampler.sample()
         let safeLimit = limit.map { max(0, $0) }
-        if safeLimit == 0 {
+        if safeLimit == 0 || allowedThreadPaths?.isEmpty == true {
             return CodexScanResult(
                 sessions: [],
                 metrics: ScanMetrics(
@@ -107,7 +108,7 @@ public final class CodexSessionScanner {
         }
 
         let sidebarStateRead = CodexSidebarStateReader.read(codexHome: codexHome)
-        let discovery = try sessionFileDiscovery(limit: safeLimit)
+        let discovery = try sessionFileDiscovery(limit: safeLimit, allowedThreadPaths: allowedThreadPaths)
         let prioritized = Self.prioritizedCandidates(
             discovery.candidates,
             sidebarState: sidebarStateRead?.state,
@@ -416,13 +417,21 @@ public final class CodexSessionScanner {
         ).snapshot
     }
 
-    private func sessionFileDiscovery(limit: Int?) throws -> SessionFileDiscovery {
+    private func sessionFileDiscovery(limit: Int?, allowedThreadPaths: [String: String]?) throws -> SessionFileDiscovery {
         if let index = CodexThreadIndex.recentThreads(
             codexHome: codexHome,
-            limit: limit,
+            limit: allowedThreadPaths == nil ? limit : nil,
             includeArchived: configuration.includeArchivedSessions
         ) {
-            let candidates = index.threads.compactMap { metadata -> SessionFileCandidate? in
+            let threads: [CodexThreadMetadata]
+            if let allowedThreadPaths {
+                threads = index.threads.filter {
+                    allowedThreadPaths[$0.sessionID] == $0.fileURL.standardizedFileURL.path
+                }
+            } else {
+                threads = index.threads
+            }
+            let candidates = threads.compactMap { metadata -> SessionFileCandidate? in
                 let values = try? metadata.fileURL.resourceValues(
                     forKeys: [.contentModificationDateKey, .fileSizeKey]
                 )
@@ -443,7 +452,17 @@ public final class CodexSessionScanner {
             )
         }
 
-        let candidates = try filesystemSessionFileCandidates()
+        let files = try filesystemSessionFileCandidates()
+        let allowedFiles: [SessionFileCandidate]
+        if let allowedThreadPaths {
+            allowedFiles = files.filter { file in
+                guard let threadID = Self.sessionID(from: file.url) else { return false }
+                return allowedThreadPaths[threadID] == file.url.standardizedFileURL.path
+            }
+        } else {
+            allowedFiles = files
+        }
+        let candidates = allowedFiles
             .sorted { lhs, rhs in
                 lhs.modificationDate > rhs.modificationDate
             }

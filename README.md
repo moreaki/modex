@@ -1,6 +1,6 @@
 # Modex
 
-Modex is a small SwiftUI macOS menu-bar monitor for local Codex token, context, and session usage.
+Modex is a small SwiftUI macOS menu-bar monitor for Codex token, context, and session usage. It also shows local Antigravity CLI and Desktop activity and imported Gemini API usage.
 
 It reads local Codex data from `~/.codex`, uses Codex's read-only state index to find threads, and streams their JSONL files through an in-memory scan cache. It asks the local Codex app-server for the current account rate-limit snapshot and falls back to local log events when that live account read is unavailable. The current context/session picture stays local unless optional Codex Intelligence is explicitly enabled.
 
@@ -30,7 +30,9 @@ Live thread status describes only threads known to the connected server. A priva
 
 Modern response-item and completed-item activity is deduplicated by stable ID within a bounded 2,048-operation window. Code-mode wrappers without an observed command are not counted as shell commands. `token_usage_record` is a fallback when valid legacy token counts are absent; matching records can supply cache-write tokens without doubling totals. Deduplication/checkpoint state remains bounded and in-memory. No persistent format or user history is replaced.
 
-Model upgrade/retirement notices come from `model/list`, not a static catalog. Replacement requires an explicit choice and an advertised target; unavailable explicit selections, including Spark, remain visible. First-run selection still prefers advertised Spark, otherwise the CLI default. Longest-turn and streak statistics are tucked into a disclosure in Tokens detail, not the dashboard. Daily activity uses exact dated values; ornamental graphs and speculative cost estimates are omitted. The one-shot CLI reports the same account analytics and localized availability/credit terminology.
+Model upgrade and retirement notices come from `model/list`. If a saved model disappears, Configuration → Intelligence shows its availability and offers an explicit choice from the refreshed catalog. First-run selection prefers advertised Spark, otherwise the CLI default. The Tokens detail tab includes longest-turn and streak statistics in a disclosure. The one-shot CLI reports the same account analytics and localized availability and credit terminology.
+
+Configuration → General can scope local threads to the current ChatGPT account on Codex CLI 0.168.0 or later. The equivalent CLI flag is `--once --current-codex-account`. Codex keeps legacy threads without stored ownership visible across logins. If the server cannot confirm scope, Modex shows that the scoped history is unavailable. Historical scan totals and insights from the all-local view remain separate from the scoped view.
 
 Connection diagnostics distinguish disconnected, connecting, ready, limited-capability, and failed states. Process starts, connection attempts, reconnects, request latency, and timeouts are shown only on demand. These counters describe this launch, not energy consumption. A failed request does not cause replay or background retry loops.
 
@@ -74,6 +76,58 @@ Raw `swift run modex` can start the app, but the packaged bundle is the more rel
 The packaging script builds an optimized release binary by default; use `MODEX_BUILD_CONFIGURATION=debug scripts/package-app.sh` only for a deliberately unoptimized development bundle.
 It obtains the semantic version and build number from the compiled executable and writes them into the packaged app bundle, keeping the GUI, CLI, and `Info.plist` aligned.
 
+## Monitor other providers
+
+Open **Provider usage** from the menu-bar footer or from Thread Detail. Each tab shows the source and last observation. Antigravity CLI and Desktop maintain up to 48 recent observations each. Session state expires after two minutes. These sources work locally and make no model requests.
+
+### Antigravity CLI
+
+Install and sign into [Antigravity CLI](https://antigravity.google/docs/cli/tutorial/) with your Google account. Add this block to `~/.gemini/antigravity-cli/settings.json`, replacing `/absolute/path/to/Modex` with the full executable path, including `.build/Modex.app/Contents/MacOS/Modex` when using the packaged app. Keep the existing JSON keys. `stack_with_default` keeps the built-in status line visible.
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "'/absolute/path/to/Modex' --antigravity-status",
+    "stack_with_default": true
+  }
+}
+```
+
+If you already run a custom status-line command, leave its settings in place and chain the receiver inside your wrapper, feeding the same original JSON to both commands. Capture starts once the CLI supplies a conversation ID. The receiver writes no status text and discards email and unneeded fields. Quota rows show Google’s reported bucket IDs, remaining values and reset timestamps. Google’s `/credits` panel shows balances. [Status-line contract](https://antigravity.google/docs/cli/statusline/)
+
+**Check quota** queries the CLI’s signed-in Google account on demand with Antigravity CLI 1.5.22 or later. It also works outside a conversation. Modex looks in `~/.local/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`. Gemini API-key sessions use project limits. [Antigravity quota command](https://antigravity.google/docs/cli/commands/usage/#checking-usage-from-your-shell)
+
+### Antigravity Desktop
+
+The Desktop tab discovers local transcript modification times when opened or refreshed, using file metadata only. For model and lifecycle details, add the following named hook to `~/.gemini/config/hooks.json` or the project’s `.agents/hooks.json`. Merge the object into any existing hook file. The receiver uses the documented Desktop transcript root to distinguish it from CLI and IDE hooks. It emits the provider’s default continuation or stop response and discards prompts and tool data.
+
+```json
+{
+  "modex-activity": {
+    "SessionStart": [{"type": "command", "command": "'/absolute/path/to/Modex' --antigravity-desktop-hook", "timeout": 2}],
+    "PreInvocation": [{"type": "command", "command": "'/absolute/path/to/Modex' --antigravity-desktop-hook", "timeout": 2}],
+    "Stop": [{"type": "command", "command": "'/absolute/path/to/Modex' --antigravity-desktop-hook stop", "timeout": 2}]
+  }
+}
+```
+
+Desktop hooks provide model and activity state. CLI status-line snapshots additionally provide token, context and quota values when Google reports them. [Desktop hook contract](https://antigravity.google/docs/hooks/)
+
+### Gemini API
+
+Pipe a completed GenerateContent or Interactions response, or just its usage object, into the Modex CLI. Provide the API project and a stable request ID. `--model` is optional. Modex keeps the latest 5,000 imported requests across projects and deduplicates within that window. Per-field coverage shows how many retained requests reported a counter; the provider-reported total is shown independently. Use the same project and request ID when retrying an import.
+
+```bash
+swift run modex --gemini-import --project my-project --request-id request-123 < response.json
+swift run modex --gemini-report
+swift run modex --antigravity-report cli
+swift run modex --antigravity-report desktop
+swift run modex --antigravity-quota
+```
+
+The Gemini view covers these local imports. Use Google AI Studio’s **Dashboard → Usage** for complete project usage and **Rate limits** for project quotas. [Google AI Studio](https://aistudio.google.com/docs/get-started) · [API rate limits](https://aistudio.google.com/docs/rate-limits)
+
 ## Menu-Bar Reading
 
 The number beside the menu-bar icon is the rounded percentage remaining in the current seven-day general Codex account-limit window. Modex reads this from Codex app-server's account rate-limit snapshot when available, so resets made on another machine can be reflected without waiting for a local session log to record the new window. If that live read fails, Modex falls back to the newest general account-limit event in the scanned local logs. It is the same value shown by the dashboard's `7d limit` bar:
@@ -84,7 +138,7 @@ The number beside the menu-bar icon is the rounded percentage remaining in the c
 
 The circular track also represents quota remaining, so it drains as the weekly allowance is consumed. Its colour becomes more urgent based on the consumed percentage, using the configured warning thresholds. When a seven-day account limit is unavailable, Modex shows a neutral icon without substituting an unrelated token or thread-context value. Highest individual thread context remains available as a separate dashboard metric.
 
-Modex selects the general `codex` account-limit bucket and ignores named model-specific limit pools. It identifies the seven-day window by its duration whether Codex reports it as the primary or secondary window, preserving compatibility with both live and local payload layouts. The percentage is capacity left, matching Codex's Usage & billing semantics.
+Modex uses the general account bucket reported by Codex and displays other named buckets in account details. It identifies the seven-day window by its duration in either the primary or secondary position. The percentage is capacity left, matching Codex’s Usage & billing semantics.
 
 Clicking the menu-bar item opens immediately using the latest cached result, then refreshes in the background. On a cold read, Modex prioritizes the seven newest Project threads and seven newest standalone Task threads, publishing rows as they become available before progressively adding every remaining eligible thread. The default refresh interval is 60 seconds.
 

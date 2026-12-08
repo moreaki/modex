@@ -24,17 +24,16 @@ public struct LocalCodexCapabilityDiscoveryService: Sendable {
         var seen: Set<String> = []
         repeat {
             let parameters = try JSONSerialization.data(withJSONObject: [
-                "includeHidden": false, "limit": 100, "cursor": cursor as Any? ?? NSNull(),
+                "includeHidden": true, "limit": 100, "cursor": cursor as Any? ?? NSNull(),
             ])
             let page: Page = try await client.request(
                 "model/list", parameters: parameters, executablePath: executablePath, timeoutSeconds: timeoutSeconds
             )
-            models.append(contentsOf: page.data.filter { !$0.hidden })
+            models.append(contentsOf: page.data)
             cursor = page.nextCursor
             if let cursor, !seen.insert(cursor).inserted { throw LocalCodexCapabilityDiscoveryError.malformedResponse }
             guard models.count <= 10_000 else { throw LocalCodexCapabilityDiscoveryError.malformedResponse }
         } while cursor != nil
-        guard !models.isEmpty else { throw LocalCodexCapabilityDiscoveryError.noModels }
         return await LocalCodexCapabilities(userAgent: client.userAgent, models: models)
     }
 }

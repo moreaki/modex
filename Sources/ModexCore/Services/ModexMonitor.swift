@@ -12,6 +12,7 @@ public struct ModexMonitorConfiguration: Equatable, Sendable {
     public let accountRateLimitsExecutablePath: String
     public let accountRateLimitsTimeoutSeconds: Int
     public let fetchAccountRateLimits: Bool
+    public let currentCodexAccountOnly: Bool
 
     public init(
         codexHome: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex"),
@@ -21,7 +22,8 @@ public struct ModexMonitorConfiguration: Equatable, Sendable {
         scanCacheEnabled: Bool = true,
         accountRateLimitsExecutablePath: String = "codex",
         accountRateLimitsTimeoutSeconds: Int = 5,
-        fetchAccountRateLimits: Bool = true
+        fetchAccountRateLimits: Bool = true,
+        currentCodexAccountOnly: Bool = false
     ) {
         self.codexHome = codexHome
         self.scanLimit = scanLimit
@@ -32,6 +34,7 @@ public struct ModexMonitorConfiguration: Equatable, Sendable {
         self.accountRateLimitsExecutablePath = executablePath.isEmpty ? "codex" : executablePath
         self.accountRateLimitsTimeoutSeconds = min(max(accountRateLimitsTimeoutSeconds, 1), 15)
         self.fetchAccountRateLimits = fetchAccountRateLimits
+        self.currentCodexAccountOnly = currentCodexAccountOnly
     }
 }
 
@@ -63,6 +66,13 @@ public actor ModexMonitor {
         if parserConfigurationChanged || configuration.scanCacheEnabled == false {
             scanCache.removeAll()
         }
+        if self.configuration.currentCodexAccountOnly != configuration.currentCodexAccountOnly
+            || (configuration.currentCodexAccountOnly && (
+                parserConfigurationChanged
+                    || self.configuration.accountRateLimitsExecutablePath != configuration.accountRateLimitsExecutablePath
+            )) {
+            latestSummary = nil
+        }
         self.configuration = configuration
     }
 
@@ -88,6 +98,14 @@ public actor ModexMonitor {
                     client: accountClient
                 )
                     .fetchAccountLimits() : nil
+                let allowlist = configuration.currentCodexAccountOnly
+                    ? try? await LocalCodexAccountHistoryService(client: accountClient).fetch(configuration: configuration)
+                    : nil
+                if configuration.currentCodexAccountOnly, allowlist == nil {
+                    return .success(ModexSummary(sessions: [], accountMetadata: await accountRateLimits,
+                                                 localHistoryScope: .unavailable))
+                }
+                let scope: CodexLocalHistoryScope = allowlist == nil ? .allLocal : .currentAccount
                 let scanResult = try await CodexSessionScanner(
                     codexHome: configuration.codexHome,
                     configuration: configuration.scannerConfiguration
@@ -96,24 +114,32 @@ public actor ModexMonitor {
                         limit: configuration.scanLimit,
                         initialBatchSize: ModexMonitorConfiguration.initialDisplayCount,
                         cache: configuration.scanCacheEnabled ? scanCache : nil,
+                        allowedThreadPaths: allowlist?.pathsByThreadID,
                         onProgress: { scanResult in
                             guard let onProgress else {
                                 return
                             }
+                            if let allowlist, await !accountClient.isCurrentAccountHistory(allowlist.revision) { return }
                             await onProgress(
                                 ModexSummary(
                                     sessions: scanResult.sessions,
-                                    scanMetrics: scanResult.metrics
+                                    scanMetrics: scanResult.metrics,
+                                    localHistoryScope: scope
                                 )
                             )
                         }
                     )
+                let account = await accountRateLimits
+                if let allowlist, await !accountClient.isCurrentAccountHistory(allowlist.revision) {
+                    return .success(ModexSummary(sessions: [], localHistoryScope: .unavailable))
+                }
                 let summary = ModexSummary(
                     sessions: scanResult.sessions,
                     scanMetrics: scanResult.metrics,
-                    accountRateLimits: await accountRateLimits?.generalLimits,
+                    accountRateLimits: account?.generalLimits,
                     accountRateLimitsObservedAt: Date(),
-                    accountMetadata: await accountRateLimits
+                    accountMetadata: account,
+                    localHistoryScope: scope
                 )
                 return .success(summary)
             } catch {
@@ -125,7 +151,7 @@ public actor ModexMonitor {
         let result = await task.value
         refreshTask = nil
 
-        if case .success(let summary) = result {
+        if configuration == self.configuration, case .success(let summary) = result {
             latestSummary = summary
         }
 
@@ -160,15 +186,30 @@ public struct ModexOneShotCommand: Sendable {
                     timeoutSeconds: configuration.accountRateLimitsTimeoutSeconds).fetch()
                 return (usage, usage == nil ? nil : Date())
             }()
-            let scan = try await CodexSessionScanner(
-                codexHome: configuration.codexHome,
-                configuration: configuration.scannerConfiguration
-            ).scanResult(limit: configuration.scanLimit)
+            let allowlist = configuration.currentCodexAccountOnly
+                ? try? await LocalCodexAccountHistoryService(client: client).fetch(configuration: configuration) : nil
+            let scan: CodexScanResult?
+            if configuration.currentCodexAccountOnly, allowlist == nil {
+                scan = nil
+            } else {
+                scan = try await CodexSessionScanner(
+                    codexHome: configuration.codexHome,
+                    configuration: configuration.scannerConfiguration
+                ).scanResult(limit: configuration.scanLimit, allowedThreadPaths: allowlist?.pathsByThreadID)
+            }
             let account = await accountRateLimits
             let analytics = await usage
+            let scope: CodexLocalHistoryScope
+            if let allowlist, await client.isCurrentAccountHistory(allowlist.revision) {
+                scope = .currentAccount
+            } else {
+                scope = configuration.currentCodexAccountOnly ? .unavailable : .allLocal
+            }
             let report = formatter.report(
-                for: ModexSummary(sessions: scan.sessions, scanMetrics: scan.metrics,
-                    accountRateLimits: account?.generalLimits, accountRateLimitsObservedAt: Date(), accountMetadata: account),
+                for: ModexSummary(sessions: scope == .unavailable ? [] : scan?.sessions ?? [],
+                    scanMetrics: scope == .unavailable ? nil : scan?.metrics,
+                    accountRateLimits: account?.generalLimits, accountRateLimitsObservedAt: Date(), accountMetadata: account,
+                    localHistoryScope: scope),
                 accountUsage: analytics.0, accountUsageObservedAt: analytics.1
             )
             await client.shutdown()
@@ -182,8 +223,10 @@ public struct ModexOneShotCommand: Sendable {
 
 public struct ModexSummaryReportFormatter: Sendable {
     private let accountFormatter: CodexAccountReportFormatter
+    private let accountLabels: [String: String]
     public init(accountLabels: [String: String] = [:]) {
         accountFormatter = CodexAccountReportFormatter(labels: accountLabels)
+        self.accountLabels = accountLabels
     }
 
     public func report(for summary: ModexSummary, accountUsage: CodexAccountUsage? = nil, accountUsageObservedAt: Date? = nil) -> String {
@@ -192,7 +235,11 @@ public struct ModexSummaryReportFormatter: Sendable {
     }
 
     public func lines(for summary: ModexSummary) -> [String] {
+        let scopeKey = summary.localHistoryScope.localizationKey
+        let scope = accountLabels[scopeKey] ?? scopeKey
+        guard summary.localHistoryScope != .unavailable else { return [scope] }
         var lines = [
+            scope,
             "sessions: \(summary.sessionsScanned)",
             "threads: \(summary.topLevelThreadCount)",
             "sub-agent sessions: \(summary.subagentCount)",
@@ -267,6 +314,9 @@ public struct ModexSummaryReportFormatter: Sendable {
             lines.append("highest context left: unknown")
         }
 
+        // Account buckets are printed in the account section. Only print the
+        // local-log fallback here when no current account response is available.
+        if summary.accountMetadata != nil { return lines }
         if let rateLimits = summary.latestRateLimits {
             if let primary = rateLimits.primary {
                 lines.append(limitLine(title: rateLimitTitle(primary, fallback: "latest primary limit left"), window: primary))

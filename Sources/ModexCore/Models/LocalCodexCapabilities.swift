@@ -154,10 +154,26 @@ public struct LocalCodexModelCapability: Decodable, Equatable, Sendable {
 public struct LocalCodexCapabilities: Equatable, Sendable {
     public let userAgent: String
     public let models: [LocalCodexModelCapability]
+    private let hiddenModels: [LocalCodexModelCapability]
 
     public init(userAgent: String, models: [LocalCodexModelCapability]) {
         self.userAgent = userAgent
-        self.models = models
+        self.models = models.filter { !$0.hidden }
+        hiddenModels = models.filter(\.hidden)
+    }
+
+    public func model(_ id: String) -> LocalCodexModelCapability? {
+        models.first { $0.model == id }
+    }
+
+    /// A hidden entry can supply an upgrade hint, but only an advertised
+    /// picker entry can become the replacement.
+    public func replacementModel(for id: String) -> LocalCodexModelCapability? {
+        let oldModel = model(id) ?? hiddenModels.first { $0.model == id }
+        if let target = oldModel?.upgradeTarget, target != id, let replacement = model(target) {
+            return replacement
+        }
+        return model(id) == nil ? models.first(where: \.isDefault) : nil
     }
 
     public var version: String? {

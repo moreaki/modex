@@ -7,6 +7,7 @@ struct ModexMenuView: View {
     let onOpenCodexFolder: () -> Void
     let onFlushScanCache: () -> Void
     let onTestIntelligenceConnection: () -> Void
+    let onRefreshIntelligenceModels: () -> Void
     let onRequestAgentInsight: (ModexInsight) -> Void
     let onFlushAgentInsightCache: () -> Void
     let onSettingsChange: (ModexAppSettings) -> Void
@@ -17,6 +18,7 @@ struct ModexMenuView: View {
     @State private var showingInstrumentation = false
     @State private var showingConfiguration = false
     @State private var showingIntelligenceConfiguration = false
+    @State private var showingProviders = false
     @State private var footerHint: String?
 
     var body: some View {
@@ -210,6 +212,18 @@ struct ModexMenuView: View {
             }
 
             IconButton(
+                symbol: "point.3.connected.trianglepath.dotted",
+                label: ModexStrings.text("providers.title"),
+                onHoverLabel: setFooterHint
+            ) {
+                showingProviders.toggle()
+            }
+            .popover(isPresented: $showingProviders, arrowEdge: .bottom) {
+                ModexProviderView()
+                    .frame(width: 510, height: 450)
+            }
+
+            IconButton(
                 symbol: "rectangle.grid.1x2",
                 label: ModexStrings.text("dashboard.openDetail"),
                 onHoverLabel: setFooterHint
@@ -256,6 +270,7 @@ struct ModexMenuView: View {
             onOpenCodexFolder: onOpenCodexFolder,
             onFlushScanCache: onFlushScanCache,
             onTestIntelligenceConnection: onTestIntelligenceConnection,
+            onRefreshIntelligenceModels: onRefreshIntelligenceModels,
             onFlushAgentInsightCache: onFlushAgentInsightCache
         )
     }
@@ -326,16 +341,20 @@ struct ModexMenuView: View {
 
     private var summaryText: String {
         guard let summary = model.summary else {
+            if model.settings.currentCodexAccountOnly {
+                return ModexStrings.text(model.isRefreshing ? "historyScope.checking" : "historyScope.unavailable")
+            }
             return ModexStrings.text("overview.noMetrics")
         }
 
         var parts = [
+            ModexStrings.text(summary.localHistoryScope.localizationKey),
             localizedThreadCount(summary.topLevelThreadCount),
             ModexStrings.format("overview.tokens", compact(summary.totalTokens)),
             ModexStrings.format("overview.compactions", summary.compactionEvents),
         ]
         if summary.subagentCount > 0 {
-            parts.insert(localizedAgentCount(summary.subagentCount), at: 1)
+            parts.insert(localizedAgentCount(summary.subagentCount), at: 2)
         }
         if let metrics = summary.scanMetrics {
             parts.append(ModexStrings.format("overview.scanDuration", formatDuration(metrics.durationSeconds)))
@@ -380,8 +399,10 @@ struct ModexThreadDetailWindow: View {
     var body: some View {
         VStack(spacing: 0) {
             detailHeader
-            scopeBar
-            filterBar
+            if selectedTab != .providers && !isWaitingForScopedHistory {
+                scopeBar
+                filterBar
+            }
             tabBar
             Divider()
                 .overlay(palette.surface.opacity(0.6))
@@ -407,6 +428,10 @@ struct ModexThreadDetailWindow: View {
 
     private var sessions: [SessionSnapshot] {
         model.summary?.sessions ?? []
+    }
+
+    private var isWaitingForScopedHistory: Bool {
+        model.settings.currentCodexAccountOnly && model.summary == nil
     }
 
     private var filteredSessions: [SessionSnapshot] {
@@ -497,9 +522,13 @@ struct ModexThreadDetailWindow: View {
 
     private var detailSubtitle: String {
         guard let summary = model.summary else {
+            if model.settings.currentCodexAccountOnly {
+                return ModexStrings.text(model.isRefreshing ? "historyScope.checking" : "historyScope.unavailable")
+            }
             return ModexStrings.text("overview.noMetrics")
         }
         return [
+            ModexStrings.text(summary.localHistoryScope.localizationKey),
             localizedThreadCount(summary.topLevelThreadCount),
             summary.subagentCount > 0
                 ? localizedAgentCount(summary.subagentCount)
@@ -622,6 +651,21 @@ struct ModexThreadDetailWindow: View {
 
     @ViewBuilder
     private var selectedTabContent: some View {
+        if isWaitingForScopedHistory && selectedTab != .providers {
+            if selectedTab == .tokens {
+                CodexAccountUsageView(metadata: model.codexMetadata)
+            }
+            Text(ModexStrings.text(model.isRefreshing ? "historyScope.checking" : "historyScope.unavailable"))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.secondaryText)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            availableTabContent
+        }
+    }
+
+    @ViewBuilder
+    private var availableTabContent: some View {
         switch selectedTab {
         case .overview:
             ThreadOverviewTab(
@@ -658,6 +702,8 @@ struct ModexThreadDetailWindow: View {
                 canRequestAgentInsights: model.canRequestAgentInsights,
                 onRequestAgentInsight: onRequestAgentInsight
             )
+        case .providers:
+            ModexProviderView()
         }
     }
 
@@ -841,6 +887,7 @@ private enum ThreadDetailTab: String, CaseIterable, Identifiable {
     case performance
     case activity
     case insights
+    case providers
 
     var id: String { rawValue }
 
@@ -856,6 +903,8 @@ private enum ThreadDetailTab: String, CaseIterable, Identifiable {
             return ModexStrings.text("detail.activity")
         case .insights:
             return ModexStrings.text("detail.insights")
+        case .providers:
+            return ModexStrings.text("providers.title")
         }
     }
 
@@ -871,6 +920,8 @@ private enum ThreadDetailTab: String, CaseIterable, Identifiable {
             return "terminal"
         case .insights:
             return "sparkles"
+        case .providers:
+            return "point.3.connected.trianglepath.dotted"
         }
     }
 }
@@ -1494,14 +1545,14 @@ private struct CodexRateLimitOverview: View {
         VStack(spacing: 6) {
             if let primary = rateLimits.primary {
                 CodexRateLimitRow(
-                    label: rateLimitRowLabel(primary, fallbackKey: "overview.primaryLimitTitle"),
+                    label: ModexAccountPresentation.windowTitle(primary.windowMinutes),
                     window: primary,
                     detail: rateLimits.limitName ?? rateLimits.limitID
                 )
             }
             if let secondary = rateLimits.secondary {
                 CodexRateLimitRow(
-                    label: rateLimitRowLabel(secondary, fallbackKey: "overview.secondaryLimitTitle"),
+                    label: ModexAccountPresentation.windowTitle(secondary.windowMinutes),
                     window: secondary,
                     detail: rateLimits.limitName ?? rateLimits.limitID
                 )
@@ -2340,7 +2391,9 @@ private struct CodexRateLimitRow: View {
             Text(label)
                 .font(.system(size: 13, weight: .regular, design: .monospaced))
                 .foregroundStyle(palette.secondaryText)
-                .frame(width: 80, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .frame(width: 132, alignment: .leading)
 
             CodexRateLimitBar(percentLeft: window.leftPercent)
                 .frame(height: 14)
@@ -3156,17 +3209,6 @@ private func discoveryText(_ mode: String) -> String {
     mode == "codex-state-db"
         ? ModexStrings.text("instrumentation.discoveryStateDB")
         : ModexStrings.text("instrumentation.discoveryFilesystem")
-}
-
-private func rateLimitRowLabel(_ window: CodexRateLimitWindow, fallbackKey: String) -> String {
-    switch window.windowMinutes {
-    case 300:
-        return ModexStrings.text("overview.primaryLimitTitle")
-    case 10_080:
-        return ModexStrings.text("overview.secondaryLimitTitle")
-    default:
-        return ModexStrings.text(fallbackKey)
-    }
 }
 
 private func speedText(for session: SessionSnapshot) -> String {
@@ -4212,6 +4254,7 @@ private struct ConfigurationView: View {
     let onOpenCodexFolder: () -> Void
     let onFlushScanCache: () -> Void
     let onTestIntelligenceConnection: () -> Void
+    let onRefreshIntelligenceModels: () -> Void
     let onFlushAgentInsightCache: () -> Void
     @Environment(\.modexPalette) private var palette
     @State private var selectedSection = 0
@@ -4314,6 +4357,21 @@ private struct ConfigurationView: View {
                             set: { settings = updatedSettings(includeArchivedSessions: $0) }
                         ),
                         label: ModexStrings.text("config.includeArchived")
+                    )
+                }
+
+                settingsRow(
+                    icon: "person.crop.circle",
+                    tint: .blue,
+                    title: ModexStrings.text("historyScope.setting"),
+                    detail: ModexStrings.text("historyScope.help")
+                ) {
+                    PaletteToggle(
+                        isOn: Binding(
+                            get: { settings.currentCodexAccountOnly },
+                            set: { settings = updatedSettings(currentCodexAccountOnly: $0) }
+                        ),
+                        label: ModexStrings.text("historyScope.setting")
                     )
                 }
 
@@ -4502,32 +4560,45 @@ private struct ConfigurationView: View {
                 title: ModexStrings.text("config.intelligenceModel"),
                 detail: intelligenceModelDetail
             ) {
-                PaletteMenuPicker(
-                    options: intelligenceModelOptions,
-                    selection: Binding(
-                        get: { settings.intelligence.model },
-                        set: { settings = settingsSelectingIntelligenceModel($0) }
-                    ),
-                    isEnabled: intelligenceCapabilities != nil
-                )
+                HStack(spacing: 6) {
+                    PaletteMenuPicker(
+                        options: intelligenceModelOptions,
+                        selection: Binding(
+                            get: { settings.intelligence.model },
+                            set: { settings = settingsSelectingIntelligenceModel($0) }
+                        ),
+                        isEnabled: intelligenceCapabilities?.models.isEmpty == false
+                    )
+                    Button(action: onRefreshIntelligenceModels) {
+                        Image(systemName: "arrow.clockwise")
+                            .frame(width: 24, height: 26)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isDiscoveringIntelligenceCapabilities || isDiscoveringIntelligenceExecutables)
+                    .help(ModexStrings.text("config.intelligenceRefreshModels"))
+                    .accessibilityLabel(Text(ModexStrings.text("config.intelligenceRefreshModels")))
+                }
                 .frame(width: 220)
             }
 
-            if let selected = selectedIntelligenceModel, let target = selected.upgradeTarget {
+            if let replacement = intelligenceCapabilities?.replacementModel(for: settings.intelligence.model) {
                 settingsRow(
                     icon: "arrow.up.circle",
                     tint: .orange,
-                    title: ModexStrings.text("config.modelUpgrade"),
-                    detail: selected.upgradeInfo?.retirementAt.map {
+                    title: ModexStrings.text(isIntelligenceModelUnavailable ? "config.intelligenceReplaceModel" : "config.modelUpgrade"),
+                    detail: selectedIntelligenceModel?.upgradeInfo?.retirementAt.map {
                         ModexStrings.format("config.modelRetirement", Date(timeIntervalSince1970: Double($0)).formatted(date: .abbreviated, time: .omitted))
-                    } ?? ModexStrings.text("config.modelUpgradeHelp")
+                    } ?? ModexStrings.text(isIntelligenceModelUnavailable ? "config.intelligenceReplaceModelHelp" : "config.modelUpgradeHelp")
                 ) {
-                    Button(ModexStrings.format("config.useModel", selected.upgradeDisplayName(in: intelligenceCapabilities) ?? target)) {
-                        settings = settingsSelectingIntelligenceModel(target)
+                    Button {
+                        settings = settingsSelectingIntelligenceModel(replacement.model)
+                    } label: {
+                        Text(ModexStrings.format("config.useModel", replacement.displayName))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .disabled(intelligenceCapabilities?.models.contains { $0.model == target } != true)
                     .frame(width: 220)
-                    .help(selected.migrationCopy ?? ModexStrings.text("config.modelUpgradeHelp"))
+                    .help(selectedIntelligenceModel?.migrationCopy ?? replacement.displayName)
                 }
             }
 
@@ -4800,6 +4871,7 @@ private struct ConfigurationView: View {
     private func updatedSettings(
         refreshIntervalSeconds: TimeInterval? = nil,
         includeArchivedSessions: Bool? = nil,
+        currentCodexAccountOnly: Bool? = nil,
         scanCacheEnabled: Bool? = nil,
         yellowPercent: Double? = nil,
         orangePercent: Double? = nil,
@@ -4825,6 +4897,9 @@ private struct ConfigurationView: View {
         }
         if let includeArchivedSessions {
             next.includeArchivedSessions = includeArchivedSessions
+        }
+        if let currentCodexAccountOnly {
+            next.currentCodexAccountOnly = currentCodexAccountOnly
         }
         if let scanCacheEnabled {
             next.scanCacheEnabled = scanCacheEnabled
@@ -4891,7 +4966,11 @@ private struct ConfigurationView: View {
     }
 
     private var selectedIntelligenceModel: LocalCodexModelCapability? {
-        intelligenceCapabilities?.models.first { $0.model == settings.intelligence.model }
+        intelligenceCapabilities?.model(settings.intelligence.model)
+    }
+
+    private var isIntelligenceModelUnavailable: Bool {
+        settings.intelligence.isModelUnavailable(in: intelligenceCapabilities)
     }
 
     private var intelligenceModelOptions: [PaletteSegmentedOption<String>] {
@@ -4929,7 +5008,7 @@ private struct ConfigurationView: View {
     }
 
     private var intelligenceEffortOptions: [PaletteSegmentedOption<String>] {
-        guard let selectedIntelligenceModel else {
+        guard let selectedIntelligenceModel, !selectedIntelligenceModel.supportedReasoningEfforts.isEmpty else {
             return [
                 PaletteSegmentedOption(
                     value: settings.intelligence.reasoningEffort,
@@ -4952,7 +5031,7 @@ private struct ConfigurationView: View {
                 title: ModexStrings.text("config.intelligenceSpeedStandard")
             ),
         ]
-        options.append(contentsOf: (selectedIntelligenceModel?.serviceTiers ?? []).map {
+        options.append(contentsOf: (selectedIntelligenceModel?.serviceTiers ?? []).filter { $0.id != "default" }.map {
             PaletteSegmentedOption(value: $0.id, title: speedTierTitle($0))
         })
         return options
@@ -4964,6 +5043,12 @@ private struct ConfigurationView: View {
         }
         if intelligenceCapabilityError != nil {
             return ModexStrings.text("config.intelligenceCapabilitiesFailed")
+        }
+        if intelligenceCapabilities?.models.isEmpty == true {
+            return ModexStrings.text("config.intelligenceCapabilitiesEmpty")
+        }
+        if isIntelligenceModelUnavailable {
+            return ModexStrings.text("config.intelligenceReplaceModelHelp")
         }
         if let selected = selectedIntelligenceModel, !selected.inputModalities.isEmpty {
             return ModexStrings.format("config.modelInputs", selected.inputModalities.joined(separator: ", "))
@@ -5036,7 +5121,7 @@ private struct ConfigurationView: View {
     }
 
     private var canTestIntelligence: Bool {
-        settings.intelligence.enabled && settings.intelligence.provider != .off
+        settings.intelligence.enabled && settings.intelligence.provider != .off && !isIntelligenceModelUnavailable
     }
 
     private var intelligenceStatusIcon: String {

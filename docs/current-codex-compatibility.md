@@ -1,4 +1,20 @@
-# Current Codex compatibility — 0.1.9
+# Current Codex compatibility — 0.2.0
+
+## December Codex and Google provider update — 0.2.0 (build 15)
+
+Tickets [#9](https://github.com/moreaki/modex/issues/9), [#10](https://github.com/moreaki/modex/issues/10), and [#11](https://github.com/moreaki/modex/issues/11) cover server-reported quota buckets, explicit replacement for unavailable Intelligence models, and opt-in current-account visibility for local Codex history. Codex CLI 0.168.0 or later and a verified ChatGPT login are required for the history filter. Modex applies the complete allowlist before scan results are published. Codex’s own visibility rules can include older threads shared across logins. Account notifications invalidate a shown result, and file-based login changes are checked on the next scoped refresh. Scoped results are excluded from the all-local history store. The installed CLI and detached 0.174.0 were checked separately. The latter was tested in an unsigned isolated home, with signed-in and switching behavior covered by fixtures.
+
+Tickets [#12](https://github.com/moreaki/modex/issues/12), [#13](https://github.com/moreaki/modex/issues/13), and [#14](https://github.com/moreaki/modex/issues/14) add Antigravity CLI, Antigravity Desktop, and Gemini API views. See [provider setup](../README.md#monitor-other-providers) for exact data collection and reporting scope. SQLite schema 1 is a new Gemini store. The Antigravity snapshot filename identifies format v1. No existing data stores require conversion.
+
+The release-mode scanner comparison used the generated 24-file, 117,210,446-byte corpus and four concurrent parsers in both builds. Values are one paired run. Peak footprint and hardware counters for exact and append include cold warmup.
+
+| Path | Wall ms, 0.1.9 / 0.2.0 | Scan CPU ms | Peak footprint MB | Instructions (B) | Cycles (B) | Involuntary switches |
+|---|---:|---:|---:|---:|---:|---:|
+| Cold | 863.13 / 818.74 | 2,988 / 2,845 | 35.83 / 38.83 | 36.949 / 36.952 | 9.708 / 9.394 | 94 / 147 |
+| Exact | 0.717 / 0.746 | 0.714 / 0.744 | 36.82 / 39.29 | 36.947 / 36.954 | 9.730 / 9.408 | 93 / 137 |
+| Append | 1.406 / 1.299 | 2.530 / 2.289 | 37.62 / 37.44 | 36.973 / 36.967 | 9.723 / 9.472 | 127 / 244 |
+
+Voluntary context switches were zero throughout. Exact reads used zero bytes with 24 cache hits. Append read 3,360 bytes with 24 resumed checkpoints in each build. These measurements describe scanner behavior on this corpus.
 
 ## Account analytics readability — 0.1.9 (build 14)
 

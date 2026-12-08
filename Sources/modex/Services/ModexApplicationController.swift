@@ -18,6 +18,7 @@ final class ModexApplicationController: ObservableObject {
     private var settings: ModexAppSettings
     private var latestSummary: ModexSummary?
     private var latestSummaryConfiguration: ModexMonitorConfiguration?
+    private var historyScopeRevision = UUID()
     private var refreshTask: Task<Void, Never>?
     private var refreshRequestedAfterCurrent = false
     private var refreshLoopTask: Task<Void, Never>?
@@ -37,7 +38,7 @@ final class ModexApplicationController: ObservableObject {
         self.settingsStore = settingsStore
         self.intelligenceConnectionStore = intelligenceConnectionStore
         self.settings = settings
-        monitor = ModexMonitor(configuration: settings.monitorConfiguration)
+        monitor = ModexMonitor(configuration: settings.monitorConfiguration, accountClient: .shared)
         self.historyStore = historyStore
         model = ModexMenuModel(
             settings: settings,
@@ -90,7 +91,12 @@ final class ModexApplicationController: ObservableObject {
                     discoverIntelligenceCapabilities()
                 }
                 model.codexMetadata = metadata
-                if let latestSummary { model.summary = latestSummary.enriched(with: metadata) }
+                if settings.currentCodexAccountOnly && previous.accountHistoryEpoch != metadata.accountHistoryEpoch {
+                    invalidateLocalHistory()
+                    requestRefreshAfterCurrent()
+                } else if let latestSummary {
+                    model.summary = latestSummary.enriched(with: metadata)
+                }
             }
         }
         discoverIntelligenceExecutables()
@@ -105,15 +111,17 @@ final class ModexApplicationController: ObservableObject {
         }
 
         let configuration = settings.monitorConfiguration
+        let scopeRevision = historyScopeRevision
         model.isRefreshing = true
         refreshTask = Task { @MainActor [weak self] in
             guard let self else {
                 return
             }
+            await monitor.update(configuration: configuration)
             let result = await monitor.refresh { [weak self] summary in
-                await self?.receiveRefreshProgress(summary, configuration: configuration)
+                await self?.receiveRefreshProgress(summary, configuration: configuration, scopeRevision: scopeRevision)
             }
-            finishRefresh(result, configuration: configuration)
+            finishRefresh(result, configuration: configuration, scopeRevision: scopeRevision)
         }
     }
 
@@ -134,24 +142,31 @@ final class ModexApplicationController: ObservableObject {
         settings = newSettings.normalized()
         settingsStore.save(settings)
         model.settings = settings
-        if settings.intelligence.enabled == false || settings.intelligence.provider == .off {
+        if oldSettings.currentCodexAccountOnly != settings.currentCodexAccountOnly
+            || (settings.currentCodexAccountOnly && (
+                oldSettings.includeArchivedSessions != settings.includeArchivedSessions
+                    || oldSettings.intelligence.codexExecutablePath != settings.intelligence.codexExecutablePath
+            )) {
+            invalidateLocalHistory()
+        }
+        if oldSettings.intelligence.model != settings.intelligence.model {
+            intelligenceConnectionStore.invalidate(for: oldSettings.intelligence)
+        }
+        if oldSettings.intelligence != settings.intelligence {
             intelligenceTestTask?.cancel()
             intelligenceTestTask = nil
             for task in agentInsightTasks.values {
                 task.cancel()
             }
             agentInsightTasks.removeAll()
-            model.intelligenceConnectionState = .off
             model.runningAgentInsightIDs.removeAll()
-        } else if oldSettings.intelligence != settings.intelligence {
-            intelligenceTestTask?.cancel()
-            intelligenceTestTask = nil
             model.intelligenceConnectionState = intelligenceConnectionStore.state(
                 for: settings.intelligence
             )
         }
 
         if oldSettings.intelligence.codexExecutablePath != settings.intelligence.codexExecutablePath {
+            model.intelligenceCapabilities = nil
             model.codexMetadata = CodexMetadataSnapshot()
             metadataRefreshTask?.cancel()
             refreshMetadata()
@@ -162,6 +177,8 @@ final class ModexApplicationController: ObservableObject {
             } else {
                 discoverIntelligenceExecutables(after: .milliseconds(350))
             }
+        } else {
+            applyUnavailableIntelligenceModelIfNeeded()
         }
 
         if oldSettings.refreshIntervalSeconds != settings.refreshIntervalSeconds {
@@ -169,13 +186,7 @@ final class ModexApplicationController: ObservableObject {
         }
 
         if oldSettings.monitorConfiguration != settings.monitorConfiguration {
-            Task { @MainActor [weak self] in
-                guard let self else {
-                    return
-                }
-                await monitor.update(configuration: settings.monitorConfiguration)
-                requestRefreshAfterCurrent()
-            }
+            requestRefreshAfterCurrent()
         }
     }
 
@@ -203,6 +214,7 @@ final class ModexApplicationController: ObservableObject {
             model.intelligenceConnectionState = .off
             return
         }
+        guard !applyUnavailableIntelligenceModelIfNeeded() else { return }
 
         model.intelligenceConnectionState = .testing
         let intelligence = settings.intelligence
@@ -218,6 +230,10 @@ final class ModexApplicationController: ObservableObject {
             intelligenceTestTask = nil
             updateIntelligenceConnection(result, for: intelligence)
         }
+    }
+
+    func refreshIntelligenceModels() {
+        discoverIntelligenceCapabilities()
     }
 
     private func discoverIntelligenceExecutables(after delay: Duration = .zero) {
@@ -310,6 +326,10 @@ final class ModexApplicationController: ObservableObject {
                     updatedSettings.intelligence = normalized
                     apply(settings: updatedSettings)
                 }
+                if !applyUnavailableIntelligenceModelIfNeeded(),
+                   case .limited = model.intelligenceConnectionState {
+                    model.intelligenceConnectionState = intelligenceConnectionStore.state(for: settings.intelligence)
+                }
             } catch {
                 guard Task.isCancelled == false,
                       settings.intelligence.codexExecutablePath == executablePath
@@ -317,11 +337,10 @@ final class ModexApplicationController: ObservableObject {
                     return
                 }
                 let message = Self.intelligenceCapabilityErrorMessage(error)
-                model.intelligenceCapabilities = nil
                 model.isDiscoveringIntelligenceCapabilities = false
                 model.intelligenceCapabilityError = message
                 intelligenceCapabilityTask = nil
-                if settings.intelligence.enabled {
+                if settings.intelligence.enabled, settings.intelligence.provider != .off {
                     model.intelligenceConnectionState = .limited(message)
                 }
             }
@@ -348,6 +367,7 @@ final class ModexApplicationController: ObservableObject {
         summary: ModexSummary,
         retryIfChanged: Bool
     ) {
+        guard !applyUnavailableIntelligenceModelIfNeeded() else { return }
         let request = agentEvidenceBuilder.request(
             for: baseInsight,
             summary: summary,
@@ -369,7 +389,7 @@ final class ModexApplicationController: ObservableObject {
                 }
                 try? historyStore?.save(agentInsight: result)
                 await MainActor.run {
-                    guard let self else {
+                    guard let self, !Task.isCancelled else {
                         return
                     }
                     self.agentInsightTasks[baseInsight.id] = nil
@@ -403,6 +423,7 @@ final class ModexApplicationController: ObservableObject {
                     return
                 }
                 await MainActor.run {
+                    guard !Task.isCancelled else { return }
                     self?.agentInsightTasks[baseInsight.id] = nil
                     self?.model.runningAgentInsightIDs.remove(baseInsight.id)
                     let message = Self.intelligenceErrorMessage(error)
@@ -414,6 +435,24 @@ final class ModexApplicationController: ObservableObject {
                 }
             }
         }
+    }
+
+    /// A catalog transport failure cannot establish that a model was removed.
+    /// A completed catalog can, and takes precedence over cached verification.
+    @discardableResult
+    private func applyUnavailableIntelligenceModelIfNeeded() -> Bool {
+        let intelligence = settings.intelligence
+        guard intelligence.enabled, intelligence.provider != .off,
+              intelligence.isModelUnavailable(in: model.intelligenceCapabilities)
+        else { return false }
+        intelligenceTestTask?.cancel()
+        intelligenceTestTask = nil
+        for task in agentInsightTasks.values { task.cancel() }
+        agentInsightTasks.removeAll()
+        model.runningAgentInsightIDs.removeAll()
+        intelligenceConnectionStore.invalidate(for: intelligence)
+        model.intelligenceConnectionState = .limited(ModexStrings.text("config.intelligenceReplaceModelHelp"))
+        return true
     }
 
     func flushAgentInsightCache() {
@@ -453,13 +492,23 @@ final class ModexApplicationController: ObservableObject {
 
     private func finishRefresh(
         _ result: ModexRefreshResult,
-        configuration: ModexMonitorConfiguration
+        configuration: ModexMonitorConfiguration,
+        scopeRevision: UUID
     ) {
         refreshTask = nil
 
-        if configuration == settings.monitorConfiguration {
+        if configuration == settings.monitorConfiguration, scopeRevision == historyScopeRevision {
             switch result {
+            case .success(let summary) where summary.localHistoryScope == .unavailable:
+                invalidateLocalHistory()
             case .success(let summary):
+                let expected: CodexLocalHistoryScope = configuration.currentCodexAccountOnly ? .currentAccount : .allLocal
+                if summary.localHistoryScope != expected {
+                    invalidateLocalHistory()
+                    model.isRefreshing = false
+                    requestRefreshAfterCurrent()
+                    return
+                }
                 latestSummary = summary
                 latestSummaryConfiguration = configuration
                 model.readFailureMessage = nil
@@ -469,8 +518,9 @@ final class ModexApplicationController: ObservableObject {
                     history: model.history,
                     thresholds: settings.signalThresholds
                 )
-                updateHistory(for: summary)
+                if summary.localHistoryScope == .allLocal { updateHistory(for: summary) }
             case .failure(let message):
+                if configuration.currentCodexAccountOnly { invalidateLocalHistory() }
                 model.readFailureMessage = message
                 if latestSummary == nil {
                     model.summary = nil
@@ -488,9 +538,12 @@ final class ModexApplicationController: ObservableObject {
 
     private func receiveRefreshProgress(
         _ summary: ModexSummary,
-        configuration: ModexMonitorConfiguration
+        configuration: ModexMonitorConfiguration,
+        scopeRevision: UUID
     ) {
-        guard configuration == settings.monitorConfiguration else {
+        let expected: CodexLocalHistoryScope = configuration.currentCodexAccountOnly ? .currentAccount : .allLocal
+        guard configuration == settings.monitorConfiguration, scopeRevision == historyScopeRevision,
+              summary.localHistoryScope == expected else {
             return
         }
         model.readFailureMessage = nil
@@ -501,7 +554,8 @@ final class ModexApplicationController: ObservableObject {
         _ progress: ModexSummary,
         configuration: ModexMonitorConfiguration
     ) -> ModexSummary {
-        guard latestSummaryConfiguration == configuration,
+        guard configuration.currentCodexAccountOnly == false,
+              latestSummaryConfiguration == configuration,
               let latestSummary,
               let metrics = progress.scanMetrics,
               metrics.filesParsed < metrics.filesSelected
@@ -529,6 +583,18 @@ final class ModexApplicationController: ObservableObject {
         } else {
             refreshRequestedAfterCurrent = true
         }
+    }
+
+    private func invalidateLocalHistory() {
+        historyScopeRevision = UUID()
+        latestSummary = nil
+        latestSummaryConfiguration = nil
+        model.summary = nil
+        model.history = nil
+        model.insights = []
+        model.readFailureMessage = nil
+        historyTask?.cancel()
+        historyTask = nil
     }
 
     private func updateIntelligenceConnection(
@@ -635,6 +701,7 @@ final class ModexApplicationController: ObservableObject {
         }
 
         let thresholds = settings.signalThresholds
+        let scopeRevision = historyScopeRevision
         historyTask = Task.detached(priority: .utility) { [historyStore] in
             do {
                 try historyStore.record(summary: summary)
@@ -648,6 +715,7 @@ final class ModexApplicationController: ObservableObject {
                     return
                 }
                 await MainActor.run {
+                    guard self.historyScopeRevision == scopeRevision, !self.settings.currentCodexAccountOnly else { return }
                     self.model.history = history
                     self.model.insights = insights
                 }
@@ -656,6 +724,7 @@ final class ModexApplicationController: ObservableObject {
                     return
                 }
                 await MainActor.run {
+                    guard self.historyScopeRevision == scopeRevision, !self.settings.currentCodexAccountOnly else { return }
                     self.model.insights = self.signalEngine.insights(
                         for: summary,
                         history: self.model.history,

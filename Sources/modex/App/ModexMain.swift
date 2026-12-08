@@ -6,6 +6,7 @@ import SwiftUI
 enum ModexMain {
     @MainActor
     static func main() async {
+        if await ModexProviderCommand.runIfRequested(Array(CommandLine.arguments.dropFirst())) { return }
         if CommandLine.arguments.contains("--version") {
             print("modex \(ModexApplicationVersion.current) (\(ModexApplicationVersion.buildNumber))")
             return
@@ -28,7 +29,9 @@ enum ModexMain {
 
     private static func printSummary(configuration: ModexMonitorConfiguration) async {
         do {
-            let labels = Dictionary(uniqueKeysWithValues: CodexAccountReportFormatter.localizationKeys.map { ($0, ModexStrings.text($0)) })
+            let scopeKeys = [CodexLocalHistoryScope.allLocal, .currentAccount, .unavailable].map(\.localizationKey)
+            let labelKeys = Set(CodexAccountReportFormatter.localizationKeys).union(scopeKeys)
+            let labels = Dictionary(uniqueKeysWithValues: labelKeys.map { ($0, ModexStrings.text($0)) })
             print(try await ModexOneShotCommand(configuration: configuration,
                 formatter: ModexSummaryReportFormatter(accountLabels: labels)).report())
         } catch {
@@ -58,7 +61,8 @@ enum ModexMain {
                     defaultValue: CodexSessionScannerConfiguration.defaultSessionIndexLineBufferBytes / 1024
                 ) * 1024,
                 includeArchivedSessions: CommandLine.arguments.contains("--include-archived")
-            )
+            ),
+            currentCodexAccountOnly: CommandLine.arguments.contains("--current-codex-account")
         )
     }
 

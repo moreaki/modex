@@ -11,9 +11,32 @@ public struct CodexAccountReportFormatter: Sendable {
         "account.workspaceLimitReached", "account.limitReasonUnknown", "account.usageTitle", "account.lifetime",
         "account.peakDaily", "account.longestTurnSeconds", "account.currentStreakDays", "account.longestStreakDays",
         "account.usageSource", "account.dailyTokens", "account.observationTime", "account.spendUsed", "account.spendLimit",
-        "account.weeklyLimit", "account.fiveHourLimit", "account.quotaWindow", "account.remainingPercent", "account.resetDate",
+        "account.weeklyLimit", "account.fiveHourLimit", "account.otherLimit", "account.quotaWindow", "account.remainingPercent", "account.resetDate",
         "overview.contextUnavailable",
-    ] + ["pro", "plus", "free", "go", "business", "enterprise", "edu"].map { "account.plan.\($0)" }
+    ] + planKeys.map { "account.plan.\($0)" }
+
+    private static let planKeys = ["pro", "prolite", "promax", "plus", "free", "go", "business", "enterprise", "edu"]
+
+    public static func planLabelKey(_ type: String?) -> String? {
+        guard let type else { return nil }
+        let key: String
+        switch type {
+        case "team", "self_serve_business_prolite", "self_serve_business_usage_based": key = "business"
+        case "ent26", "enterprise_cbp_automation", "enterprise_cbp_usage_based": key = "enterprise"
+        case "edu_plus", "edu_pro": key = "edu"
+        default: key = type
+        }
+        return planKeys.contains(key) ? "account.plan.\(key)" : nil
+    }
+
+    public static func windowLabelKey(_ minutes: Int?) -> String {
+        switch minutes {
+        case 10_080: return "account.weeklyLimit"
+        case 300: return "account.fiveHourLimit"
+        case let minutes? where minutes > 0: return "account.otherLimit"
+        default: return "account.quotaWindow"
+        }
+    }
 
     private let labels: [String: String]
     public init(labels: [String: String] = [:]) { self.labels = labels }
@@ -28,17 +51,23 @@ public struct CodexAccountReportFormatter: Sendable {
         func add(_ key: String, _ value: String?) { lines.append("\(text(key)): \(value ?? unavailable)") }
         add("account.title", text(limits?.ordinaryUsageAllowed.map { $0 ? "account.allowed" : "account.blocked" } ?? "account.unknown"))
         if let limits {
-            let plan = limits.generalBucket?.planType.map { "account.plan.\($0)" }
-            add("account.plan", plan.flatMap { Self.localizationKeys.contains($0) ? text($0) : nil })
-            var buckets = limits.rateLimitsByLimitId ?? [:]
-            if let general = limits.generalBucket { buckets["codex"] = general }
-            for id in buckets.keys.sorted(by: { ($0 == "codex" ? 0 : 1, $0) < ($1 == "codex" ? 0 : 1, $1) }) {
-                guard let bucket = buckets[id] else { continue }
-                lines.append(id == "codex" ? text("account.planLimits") : bucket.limitName ?? id)
-                for window in [bucket.primary, bucket.secondary].compactMap({ $0 }) {
-                    let key = window.windowDurationMins == 10_080 ? "account.weeklyLimit"
-                        : window.windowDurationMins == 300 ? "account.fiveHourLimit" : "account.quotaWindow"
-                    lines.append("  \(text(key)): \(text("account.remainingPercent")) \(window.value.leftPercent); \(text("account.resetDate")) \(date(window.resetsAt))")
+            add("account.plan", Self.planLabelKey(limits.planType).map(text))
+            let buckets = limits.displayBuckets
+            if buckets.isEmpty { add("account.planLimits", nil) }
+            for (id, bucket) in buckets {
+                lines.append(bucket.displayName(id: id) ?? text("account.planLimits"))
+                let windows = [bucket.primary, bucket.secondary].compactMap { $0 }
+                if windows.isEmpty { add("account.quotaWindow", nil) }
+                for window in windows {
+                    let key = Self.windowLabelKey(window.windowDurationMins)
+                    let title: String
+                    if key == "account.otherLimit", let minutes = window.windowDurationMins {
+                        title = labels[key].map { String(format: $0, minutes) } ?? "\(key) (\(minutes))"
+                    } else {
+                        title = text(key)
+                    }
+                    let remaining = window.value.map { String($0.leftPercent) } ?? unavailable
+                    lines.append("  \(title): \(text("account.remainingPercent")) \(remaining) · \(text("account.resetDate")) \(date(window.resetsAt))")
                 }
                 if let reason = bucket.reachedReasonKey { lines.append(text(reason)) }
                 if let reached = bucket.spendControlReached { lines.append(text(reached ? "account.spendReached" : "account.spendAvailable")) }

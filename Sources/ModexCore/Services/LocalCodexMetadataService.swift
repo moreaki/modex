@@ -78,6 +78,7 @@ public struct CodexMetadataSnapshot: Equatable, Sendable {
     public var connected = false
     public var refreshFailed = false
     public var usageRefreshFailed = false
+    public var accountHistoryEpoch: UInt64 = 0
     public init() {}
 }
 
@@ -89,6 +90,7 @@ public actor LocalCodexMetadataService {
     private var path: String?
     private var archived = false
     private var revision = 0
+    private var accountHistoryEpoch: UInt64 = 0
     private var lastRefresh = Date.distantPast
     private var lastUsageAttempt = Date.distantPast
     private var refreshing = false
@@ -107,7 +109,10 @@ public actor LocalCodexMetadataService {
         }
     }
     private func unsubscribe(_ id: UUID) { subscribers.removeValue(forKey: id) }
-    private func publish() { for subscriber in subscribers.values { subscriber.yield(snapshot) } }
+    private func publish() {
+        snapshot.accountHistoryEpoch = accountHistoryEpoch
+        for subscriber in subscribers.values { subscriber.yield(snapshot) }
+    }
 
     public func refresh(executablePath: String, includeArchived: Bool, now: Date = Date()) async {
         if path != executablePath {
@@ -135,6 +140,7 @@ public actor LocalCodexMetadataService {
             guard revision == requestRevision else { return }
             if let old = snapshot.limits?.accountId, let new = limits.accountId, old != new {
                 snapshot = CodexMetadataSnapshot()
+                accountHistoryEpoch &+= 1
                 lastUsageAttempt = .distantPast
             }
             snapshot.limits = limits
@@ -221,6 +227,7 @@ public actor LocalCodexMetadataService {
             guard let update = try? JSONDecoder().decode(CodexAccountLimits.self, from: notification.parameters) else { return }
             if let old = snapshot.limits?.accountId, let new = update.accountId, old != new {
                 revision += 1
+                accountHistoryEpoch &+= 1
                 snapshot = CodexMetadataSnapshot()
                 lastUsageAttempt = .distantPast
                 lastRefresh = .distantPast
@@ -230,10 +237,15 @@ public actor LocalCodexMetadataService {
             snapshot.refreshFailed = false
             snapshot.connected = true
         case "account/updated":
+            struct Update: Decodable { let reason: String? }
+            if (try? JSONDecoder().decode(Update.self, from: notification.parameters))?.reason == "workspaceRoutingReady" {
+                return
+            }
             // initialize announces the current auth mode before the first read.
             // There is no previous account data to invalidate in that case.
             guard snapshot.limits != nil || snapshot.usage != nil || !snapshot.threads.isEmpty else { return }
             revision += 1
+            accountHistoryEpoch &+= 1
             snapshot = CodexMetadataSnapshot()
             lastRefresh = .distantPast
             lastUsageAttempt = .distantPast
@@ -257,15 +269,18 @@ public actor LocalCodexMetadataService {
             // the same path must invalidate cached usage just like a new selection.
             guard snapshot.limits != nil || snapshot.usage != nil || !snapshot.threads.isEmpty else { return }
             revision += 1
+            accountHistoryEpoch &+= 1
             snapshot = CodexMetadataSnapshot()
             lastRefresh = .distantPast
             lastUsageAttempt = .distantPast
         case "modex/notificationGap":
             revision += 1
+            accountHistoryEpoch &+= 1
             snapshot = CodexMetadataSnapshot()
             lastRefresh = .distantPast
             lastUsageAttempt = .distantPast
         case "modex/disconnected":
+            if snapshot.connected { accountHistoryEpoch &+= 1 }
             snapshot.connected = false
             snapshot.refreshFailed = true
         default: return

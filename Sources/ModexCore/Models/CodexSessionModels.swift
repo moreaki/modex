@@ -380,6 +380,7 @@ public struct SessionSnapshot: Equatable, Sendable {
 
 public struct ModexSummary: Equatable, Sendable {
     public private(set) var sessions: [SessionSnapshot]
+    public let localHistoryScope: CodexLocalHistoryScope
     public let scanMetrics: ScanMetrics?
     public let sessionsScanned: Int
     public let tokenEvents: Int
@@ -407,8 +408,8 @@ public struct ModexSummary: Equatable, Sendable {
     public func enriched(with metadata: CodexMetadataSnapshot, now: Date = Date()) -> Self {
         var result = self
         result.accountMetadata = metadata.limits
-        if let limits = metadata.limits?.generalLimits {
-            result.latestRateLimits = limits
+        if let limits = metadata.limits {
+            result.latestRateLimits = limits.generalLimits
             result.latestRateLimitsObservedAt = metadata.limitsObservedAt
         }
         result.sessions = sessions.map { session in
@@ -426,9 +427,11 @@ public struct ModexSummary: Equatable, Sendable {
         scanMetrics: ScanMetrics? = nil,
         accountRateLimits: CodexRateLimits? = nil,
         accountRateLimitsObservedAt: Date? = nil,
-        accountMetadata: CodexAccountLimits? = nil
+        accountMetadata: CodexAccountLimits? = nil,
+        localHistoryScope: CodexLocalHistoryScope = .allLocal
     ) {
         self.accountMetadata = accountMetadata
+        self.localHistoryScope = localHistoryScope
         self.sessions = sessions.sorted {
             ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast)
         }
@@ -460,10 +463,15 @@ public struct ModexSummary: Equatable, Sendable {
         contextLeftPercent = contextSession?.contextLeftPercent
 
         let generalRateLimits = Self.latestGeneralRateLimits(in: self.sessions)
-        latestRateLimits = accountRateLimits ?? generalRateLimits?.limits
-        latestRateLimitsObservedAt = accountRateLimits == nil
-            ? generalRateLimits?.observedAt
-            : accountRateLimitsObservedAt
+        if let accountMetadata {
+            latestRateLimits = accountMetadata.generalLimits
+            latestRateLimitsObservedAt = accountRateLimitsObservedAt
+        } else {
+            latestRateLimits = accountRateLimits ?? generalRateLimits?.limits
+            latestRateLimitsObservedAt = accountRateLimits == nil
+                ? generalRateLimits?.observedAt
+                : accountRateLimitsObservedAt
+        }
     }
 
     private static func median(_ values: [Int]) -> Int {
