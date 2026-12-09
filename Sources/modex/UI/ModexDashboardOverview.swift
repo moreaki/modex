@@ -37,6 +37,7 @@ struct ModexDashboardOverview: View {
         .onAppear { providers.refreshGoogleOnReturn() }
         .onChange(of: selection) { _, provider in
             if provider == .google { providers.refreshGoogleOnReturn() }
+            if provider == .claude { providers.refreshClaudeOnReturn(configuredPath: model.settings.claudeExecutablePath) }
         }
     }
 
@@ -102,6 +103,7 @@ struct ModexDashboardOverview: View {
         let desktop = state == .local && provider == .claude && providers.claudeDesktopDetected
         let key = if desktop { "dashboard.provider.claudeDesktopDetected" }
             else if state == .setup && provider == .claude && providers.claudeNeedsCodeSetup { "dashboard.provider.claudeDesktopSetup" }
+            else if state == .checking && provider == .claude { "dashboard.provider.checkingClaude" }
             else { "dashboard.provider.\(state.key)" }
         let label = ModexStrings.format("dashboard.provider.status", provider.title,
                                         ModexStrings.text(key))
@@ -161,7 +163,9 @@ struct ModexDashboardOverview: View {
             if providers.googleIsStale(at: date) { return .stale }
             if !ModexDashboardQuotaGroup.google(providers.googleQuota, at: date).isEmpty { return .verified }
         case .claude:
-            if providers.claudeSignInFailed || providers.claudeReadFailed { return .failed }
+            if providers.checkingClaude && providers.claudeSample == nil { return .checking }
+            if providers.signInHandoff[.claude] == .active && providers.claudeSignIn?.loggedIn != true { return .setup }
+            if providers.claudeSignInFailed || providers.claudeReadFailed { return providers.claudeSample == nil ? .failed : .stale }
             if let sample = providers.claudeSample { return sample.isStale(at: date) ? .stale : .verified }
         }
         return isLocal(provider) ? .setup : .unavailable
@@ -186,8 +190,11 @@ struct ModexDashboardOverview: View {
             if let error = providers.googleQuotaErrorKey { return error }
             return providers.googleExecutable == nil ? "dashboard.provider.googleSetup" : "dashboard.provider.noQuota"
         case .claude:
+            if providers.checkingClaude && providers.claudeSample == nil { return "dashboard.provider.checkingClaude" }
             if providers.claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
             if !isLocal(.claude) { return "dashboard.provider.claudeMissing" }
+            if providers.claudeSignIn?.loggedIn == false { return "dashboard.provider.claudeSignInNeeded" }
+            if providers.claudeSignInFailed || providers.claudeReadFailed { return "dashboard.provider.failed" }
             return providers.claudeSample == nil ? "dashboard.provider.claudeWaiting" : "dashboard.provider.noQuota"
         }
     }

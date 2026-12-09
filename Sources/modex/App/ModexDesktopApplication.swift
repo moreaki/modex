@@ -30,12 +30,16 @@ struct ModexDesktopApplication: App {
                 .task {
                     controller.start()
                     controller.model.dashboardProviders.refreshGoogleConnection()
+                    controller.model.dashboardProviders.refreshClaudeConnection(configuredPath: controller.model.settings.claudeExecutablePath)
                     await controller.model.dashboardProviders.reloadClaudeDesktop()
                 }
         }
         .menuBarExtraStyle(.window)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { controller.model.dashboardProviders.refreshGoogleOnReturn() }
+            if phase == .active {
+                controller.model.dashboardProviders.refreshGoogleOnReturn()
+                controller.model.dashboardProviders.refreshClaudeOnReturn(configuredPath: controller.model.settings.claudeExecutablePath)
+            }
         }
 
         Window(ModexStrings.text("detail.title"), id: ModexWindowID.threadDetail) {

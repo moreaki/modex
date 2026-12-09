@@ -730,3 +730,5 @@
 "config.terminalApp.help" = "Se usa al abrir la CLI de un proveedor o al iniciar sesión.";
 "config.terminalApp.iTerm2" = "iTerm2";
 "config.terminalApp.terminal" = "Terminal";
+"dashboard.provider.checkingClaude" = "Comprobando el inicio de sesión en Claude Code…";
+"dashboard.provider.claudeSignInNeeded" = "Inicia sesión en Claude Code para conectar los datos de uso.";

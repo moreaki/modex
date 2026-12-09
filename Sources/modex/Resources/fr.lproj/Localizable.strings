@@ -730,3 +730,5 @@
 "config.terminalApp.help" = "Utilisée pour ouvrir la CLI d’un fournisseur ou se connecter.";
 "config.terminalApp.iTerm2" = "iTerm2";
 "config.terminalApp.terminal" = "Terminal";
+"dashboard.provider.checkingClaude" = "Vérification de la connexion à Claude Code…";
+"dashboard.provider.claudeSignInNeeded" = "Connectez-vous à Claude Code pour accéder aux données d’utilisation.";

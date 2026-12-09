@@ -128,7 +128,7 @@ struct ModexMenuView: View {
     }
 
     private var detailEnabled: Bool {
-        provider != .claude || providers.claudeSample != nil
+        provider != .claude || providers.claudeDesktopDetected || providers.claudeExecutable != nil || providers.claudeSample != nil
     }
 
     private func openThreadDetail(_ provider: ModexDashboardProvider) {
@@ -231,8 +231,7 @@ struct ModexMenuView: View {
 
     private func refreshDashboard() {
         onRefresh()
-        providers.checkGoogleQuota()
-        Task { await providers.reload(claudePath: model.settings.claudeExecutablePath) }
+        Task { await providers.reload(claudePath: model.settings.claudeExecutablePath, forceProviderChecks: true) }
     }
 
     private var settingsBinding: Binding<ModexAppSettings> {

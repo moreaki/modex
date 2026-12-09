@@ -18,7 +18,7 @@ final class ModexDashboardProviderState: ObservableObject {
 
     enum SignInHandoff: Equatable { case opening, active, ended, failed }
 
-    enum GoogleCheckTrigger { case automatic, reload, signIn }
+    enum ConnectionCheckTrigger { case automatic, reload, signIn }
 
     struct GoogleConnection: Sendable {
         let discover: @Sendable () async -> URL?
@@ -27,6 +27,18 @@ final class ModexDashboardProviderState: ObservableObject {
         static let local = Self(discover: {
             await Task.detached(priority: .utility) { AntigravityQuotaService.discoverExecutable() }.value
         }, fetch: { try await AntigravityQuotaService(executableURL: $0).fetch() })
+    }
+
+    struct ClaudeConnection: Sendable {
+        let discover: @Sendable (String) async -> URL?
+        let authenticate: @Sendable (URL) async throws -> ClaudeCodeMonitor.SignIn
+        let readSample: @Sendable () async throws -> ClaudeCodeMonitor.Observation?
+
+        static let local = Self(discover: { path in
+            await Task.detached(priority: .utility) { ClaudeCodeMonitor.discoverExecutable(configuredPath: path) }.value
+        }, authenticate: { try await ClaudeCodeMonitor.checkSignIn(executable: $0) }, readSample: {
+            try await Task.detached(priority: .utility) { try ModexProviderCommand.claude.latest() }.value
+        })
     }
 
     @Published private(set) var setup: [ModexProviderSetup: SetupState] = [:]
@@ -50,6 +62,8 @@ final class ModexDashboardProviderState: ObservableObject {
     private var googleTask: Task<Void, Never>?
     private var lastGoogleCheck: TimeInterval?
     private var claudeTask: Task<Void, Never>?
+    private var lastClaudeCheck: TimeInterval?
+    private var claudePath = ""
     private var setupTasks: [ModexProviderSetup: Task<Void, Never>] = [:]
     private var signInTasks: [ModexProviderSetup: Task<Void, Never>] = [:]
     private var claudeSampleCutoff = Date.distantPast
@@ -59,15 +73,17 @@ final class ModexDashboardProviderState: ObservableObject {
     private let runInstall: InstallRunner
     private let recoverVersion: @Sendable (ModexProviderSetup, String) async -> String?
     private let googleConnection: GoogleConnection
+    private let claudeConnection: ClaudeConnection
 
     init(runInstall: @escaping InstallRunner = { provider, budget, onPhase in
         try await provider.install(budget: budget, onPhase: onPhase)
     }, recoverVersion: @escaping @Sendable (ModexProviderSetup, String) async -> String? = { provider, path in
         await provider.installedVersionAfterTimeout(claudePath: path)
-    }, googleConnection: GoogleConnection = .local) {
+    }, googleConnection: GoogleConnection = .local, claudeConnection: ClaudeConnection = .local) {
         self.runInstall = runInstall
         self.recoverVersion = recoverVersion
         self.googleConnection = googleConnection
+        self.claudeConnection = claudeConnection
     }
 
     deinit {
@@ -106,10 +122,7 @@ final class ModexDashboardProviderState: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             setupTasks[provider] = nil
             setup[provider] = state
-            await reload(claudePath: claudePath, forceGoogleCheck: provider == .antigravity)
-            if case .verified = state {
-                if provider == .claude { checkClaudeSignIn() }
-            }
+            await reload(claudePath: claudePath, forceProviderChecks: true)
         }
     }
 
@@ -122,8 +135,9 @@ final class ModexDashboardProviderState: ObservableObject {
                 self?.signInHandoff[provider] = .active
                 let retryUntil = ProcessInfo.processInfo.systemUptime + 180
                 while session.isActive {
-                    if provider == .antigravity, ProcessInfo.processInfo.systemUptime < retryUntil {
-                        self?.refreshGoogleConnection(.signIn)
+                    if ProcessInfo.processInfo.systemUptime < retryUntil {
+                        if provider == .antigravity { self?.refreshGoogleConnection(.signIn) }
+                        else { self?.refreshClaudeConnection(.signIn) }
                     }
                     try await Task.sleep(for: .seconds(1))
                 }
@@ -133,7 +147,10 @@ final class ModexDashboardProviderState: ObservableObject {
                 if provider == .antigravity {
                     await googleTask?.value
                     if !googleQuotaVerified { refreshGoogleConnection(.reload) }
-                } else { checkClaudeSignIn() }
+                } else {
+                    await claudeTask?.value
+                    if claudeSignIn?.loggedIn != true { checkClaudeSignIn() }
+                }
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 signInHandoff[provider] = .failed
@@ -146,36 +163,31 @@ final class ModexDashboardProviderState: ObservableObject {
         provider == .antigravity ? googleExecutable : claudeExecutable
     }
 
-    func reload(claudePath: String, forceGoogleCheck: Bool = false) async {
-        if forceGoogleCheck { refreshGoogleConnection(.reload) }
-        else { refreshGoogleOnReturn() }
+    func reload(claudePath: String, forceProviderChecks: Bool = false) async {
+        if forceProviderChecks {
+            refreshGoogleConnection(.reload)
+            refreshClaudeConnection(.reload, configuredPath: claudePath)
+        } else {
+            refreshGoogleOnReturn()
+            refreshClaudeOnReturn(configuredPath: claudePath)
+        }
         refreshGeneration += 1
         let generation = refreshGeneration
         await reloadClaudeDesktop()
         guard !Task.isCancelled, generation == refreshGeneration else { return }
         let readings = await Task.detached(priority: .utility) {
-            let claude = ClaudeCodeMonitor.discoverExecutable(configuredPath: claudePath)
             let desktop = (try? ModexProviderCommand.antigravity.observations(for: .desktop))?.count
             let gemini = (try? ModexProviderCommand.gemini.snapshots())?.count
             let installed = ["/Applications/Antigravity.app",
                              FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications/Antigravity.app").path]
                 .contains(where: FileManager.default.fileExists(atPath:))
             let cliActivity = (try? ModexProviderCommand.antigravity.observations(for: .cli))?.isEmpty == false
-            return (claude, desktop, gemini, installed || cliActivity)
+            return (desktop, gemini, installed || cliActivity)
         }.value
         guard !Task.isCancelled, generation == refreshGeneration else { return }
-        desktopCount = readings.1
-        geminiProjectCount = readings.2
-        googleDesktopDetected = readings.3 || (readings.1 ?? 0) > 0
-        if let previous = claudeExecutable, previous != readings.0 {
-            claudeTask?.cancel()
-            claudeSignIn = nil
-            claudeSignInFailed = false
-            checkingClaude = false
-            claudeSampleCutoff = Date()
-            claudeSample = nil
-        }
-        claudeExecutable = readings.0
+        desktopCount = readings.0
+        geminiProjectCount = readings.1
+        googleDesktopDetected = readings.2 || (readings.0 ?? 0) > 0
         await reloadClaudeSample()
     }
 
@@ -196,14 +208,14 @@ final class ModexDashboardProviderState: ObservableObject {
     func reloadClaudeSample() async {
         claudeReadGeneration += 1
         let generation = claudeReadGeneration
-        let result = await Task.detached(priority: .utility) {
-            Result { try ModexProviderCommand.claude.latest() }
-        }.value
+        let result: Result<ClaudeCodeMonitor.Observation?, Error>
+        do { result = .success(try await claudeConnection.readSample()) }
+        catch { result = .failure(error) }
         guard !Task.isCancelled, generation == claudeReadGeneration else { return }
         switch result {
         case .success(let sample):
             claudeReadFailed = false
-            claudeSample = sample.flatMap { $0.observedAt > claudeSampleCutoff ? $0 : nil }
+            claudeSample = claudeSignIn?.loggedIn == false ? nil : sample.flatMap { $0.observedAt > claudeSampleCutoff ? $0 : nil }
         case .failure:
             claudeReadFailed = true
         }
@@ -218,7 +230,7 @@ final class ModexDashboardProviderState: ObservableObject {
     }
 
     @discardableResult
-    func refreshGoogleConnection(_ trigger: GoogleCheckTrigger = .automatic,
+    func refreshGoogleConnection(_ trigger: ConnectionCheckTrigger = .automatic,
                                  now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Task<Void, Never>? {
         if let googleTask { return googleTask }
         if trigger == .signIn && googleQuotaVerified { return nil }
@@ -260,21 +272,70 @@ final class ModexDashboardProviderState: ObservableObject {
     var googleQuotaVerified: Bool { googleQuotaErrorKey == nil && googleQuota?.buckets.isEmpty == false }
 
     func checkClaudeSignIn() {
-        guard let claudeExecutable, !checkingClaude else { return }
+        refreshClaudeConnection(.reload)
+    }
+
+    func refreshClaudeOnReturn(configuredPath: String) {
+        let signingIn = signInHandoff[.claude] == .active && claudeSignIn?.loggedIn != true
+        refreshClaudeConnection(signingIn ? .signIn : .automatic, configuredPath: configuredPath)
+    }
+
+    @discardableResult
+    func refreshClaudeConnection(_ trigger: ConnectionCheckTrigger = .automatic, configuredPath: String? = nil,
+                                 now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Task<Void, Never>? {
+        if let configuredPath, configuredPath != claudePath {
+            claudeTask?.cancel()
+            claudeTask = nil
+            if claudeExecutable != nil { invalidateClaudeSample() }
+            claudePath = configuredPath
+            claudeExecutable = nil
+            claudeSignIn = nil
+            claudeSignInFailed = false
+            lastClaudeCheck = nil
+        }
+        if let claudeTask { return claudeTask }
+        let signedIn = claudeSignIn?.loggedIn == true && !claudeSignInFailed
+        if trigger == .signIn && signedIn { return nil }
+        let interval: TimeInterval = trigger == .signIn ? 6 : (signedIn ? 900 : 30)
+        if trigger != .reload, let lastClaudeCheck, now - lastClaudeCheck < interval { return nil }
+        lastClaudeCheck = now
         checkingClaude = true
-        claudeTask = Task { [weak self] in
+        let path = claudePath
+        let task = Task { [weak self, claudeConnection] in
+            let executable = await claudeConnection.discover(path)
+            guard !Task.isCancelled, self != nil else { return }
+            if self?.claudeExecutable != executable {
+                if self?.claudeExecutable != nil { self?.invalidateClaudeSample() }
+                self?.claudeExecutable = executable
+                self?.claudeSignIn = nil
+                self?.claudeSignInFailed = false
+            }
+            guard let executable else {
+                self?.checkingClaude = false
+                self?.claudeTask = nil
+                return
+            }
             let result: ClaudeCodeMonitor.SignIn?
-            do { result = try await ClaudeCodeMonitor.checkSignIn(executable: claudeExecutable) }
+            do { result = try await claudeConnection.authenticate(executable) }
             catch { result = nil }
-            guard let self, !Task.isCancelled else { return }
-            if result?.loggedIn == false || (claudeSignIn != nil && result != nil && claudeSignIn != result) {
-                claudeSampleCutoff = Date()
-                claudeSample = nil
+            guard !Task.isCancelled, let self else { return }
+            if (result?.loggedIn == false && claudeSignIn?.loggedIn != false)
+                || (claudeSignIn?.loggedIn == true && result?.loggedIn == true && claudeSignIn != result) {
+                invalidateClaudeSample()
             }
             claudeSignIn = result
-            claudeSignInFailed = result == nil || result?.loggedIn == false
+            claudeSignInFailed = result == nil
             checkingClaude = false
+            await reloadClaudeSample()
+            if !Task.isCancelled { claudeTask = nil }
         }
+        claudeTask = task
+        return task
+    }
+
+    private func invalidateClaudeSample() {
+        claudeSampleCutoff = Date()
+        claudeSample = nil
     }
 
     func googleIsStale(at date: Date) -> Bool {

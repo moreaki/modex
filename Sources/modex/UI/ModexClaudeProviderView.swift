@@ -71,6 +71,7 @@ struct ModexClaudeProviderView: View {
     private var captureKey: String {
         if providers.claudeReadFailed { return "dashboard.provider.failed" }
         if providers.claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
+        if providers.claudeSignIn?.loggedIn == false { return "dashboard.provider.claudeSignInNeeded" }
         if let sample = providers.claudeSample {
             return sample.isStale(at: Date()) ? "dashboard.provider.stale" : "dashboard.provider.verified"
         }
