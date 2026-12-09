@@ -11,6 +11,7 @@ import Testing
     let weeklyGroups = ModexDashboardQuotaGroup.codex(weekly, fallback: nil, at: date)
     #expect(weeklyGroups.count == 1)
     #expect(weeklyGroups.first?.rows.map(\.percent) == [92])
+    #expect(weeklyGroups.first?.rows.map(\.window) == [.weekly])
     #expect(ModexDashboardQuotaGroup.codex(weekly, fallback: nil, at: Date(timeIntervalSince1970: 300)).isEmpty)
 
     let multiple = try JSONDecoder().decode(CodexAccountLimits.self, from: Data(#"""
@@ -23,6 +24,8 @@ import Testing
     let groups = ModexDashboardQuotaGroup.codex(multiple, fallback: nil, at: date)
     #expect(groups.map(\.id) == ["codex", "another"])
     #expect(groups.map { $0.rows.map(\.percent) } == [[80, 50], [25]])
+    #expect(groups.map { $0.rows.map(\.window) } == [[.fiveHour, .weekly], [.other]])
+    #expect(groups.last?.rows.first?.label == ModexAccountPresentation.windowTitle(40))
     #expect(ModexDashboardQuotaGroup.codex(nil, fallback: nil, at: date).isEmpty)
 }
 
@@ -30,7 +33,8 @@ import Testing
     let date = Date(timeIntervalSince1970: 100)
     let data = Data(#"""
         {"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
-          {"name":"Gemini","buckets":[{"id":"weekly","remaining_fraction":0.6}]},
+          {"name":"Gemini","buckets":[{"id":"weekly","window":"weekly","remaining_fraction":0.6},
+            {"id":"5h","window":"5h","remaining_fraction":0.8}]},
           {"name":"Partner models","buckets":[{"id":"requests","name":"Requests","remaining_amount":0},
             {"id":"disabled","disabled":true},{"id":"expired","remaining_amount":12,"reset_time":"1970-01-01T00:00:01Z"}]}
         ]}}}
@@ -39,9 +43,12 @@ import Testing
     let groups = ModexDashboardQuotaGroup.google(snapshot, at: date)
     #expect(groups.map(\.name) == ["Gemini", "Partner models"])
     #expect(groups.first?.rows.first?.percent == 60)
+    #expect(groups.first?.rows.map(\.window) == [.weekly, .fiveHour])
     #expect(groups.last?.rows.map(\.id) == ["requests", "disabled"])
     #expect(groups.last?.rows.first?.amount == 0)
     #expect(groups.last?.rows.first?.percent == nil)
+    #expect(groups.last?.rows.first?.window == .other)
+    #expect(groups.last?.rows.first?.label == "Requests")
     #expect(groups.last?.rows.last?.disabled == true)
 }
 
@@ -89,7 +96,7 @@ import Testing
     #expect(sample.contextUsedPercent == 32)
     #expect(sample.fiveHour == nil)
     #expect(sample.sevenDay?.remainingPercent == 76)
-    #expect(ModexDashboardQuotaGroup.claude(sample, at: now).first?.rows.count == 1)
+    #expect(ModexDashboardQuotaGroup.claude(sample, at: now).first?.rows.map(\.window) == [.weekly])
     #expect(ModexDashboardQuotaGroup.claude(sample, at: Date(timeIntervalSince1970: 220)).isEmpty)
     #expect(sample.isStale(at: now.addingTimeInterval(900)))
     let saved = try String(contentsOf: directory.appending(path: "status-v1.json"), encoding: .utf8)

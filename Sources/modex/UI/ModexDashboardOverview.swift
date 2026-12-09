@@ -180,7 +180,7 @@ struct ModexDashboardOverview: View {
             HStack(alignment: .top, spacing: 12) {
                 metric("dashboard.threads", summary.map { $0.topLevelThreadCount.formatted() })
                 metric("dashboard.provider.localTokens", summary.map { compact($0.totalTokens) })
-                metric("dashboard.commandFailures", summary.map { $0.sessions.reduce(0) { $0 + $1.failedCommandEvents }.formatted() })
+                lifetimeTokensMetric
             }
             if let percent = summary?.contextUsagePercent, percent >= model.settings.contextThresholds.yellowPercent {
                 HStack {
@@ -200,6 +200,25 @@ struct ModexDashboardOverview: View {
             }
             CodexAccountMetadataView(metadata: model.codexMetadata, isRefreshing: model.isRefreshing, compact: true)
         }
+    }
+
+    private var lifetimeTokensMetric: some View {
+        let metadata = model.codexMetadata
+        let total = metadata.usage?.summary?.lifetimeTokens.flatMap { $0 >= 0 ? $0 : nil }
+        let exact = total?.formatted(.number.locale(ModexStrings.localizationLocale))
+            ?? ModexStrings.text("overview.contextUnavailable")
+        let title = ModexStrings.text("account.lifetime")
+        let observed = metadata.usageObservedAt.map {
+            ModexStrings.format("account.observed", ModexAccountPresentation.date($0))
+        }
+        let help = ["\(title): \(exact)", observed,
+                    metadata.usageRefreshFailed ? ModexStrings.text("account.usageStale") : nil]
+            .compactMap { $0 }.joined(separator: "\n")
+        return metric("account.lifetime", ModexAccountPresentation.tokenMagnitude(total))
+            .help(help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(Text(exact))
     }
 
     private func googleSummary(at date: Date) -> some View {
@@ -311,7 +330,13 @@ struct ModexDashboardQuotaView: View {
 
     private func quotaRow(_ row: ModexDashboardQuotaGroup.Row) -> some View {
         HStack(spacing: 8) {
-            Text(row.label).lineLimit(1).frame(width: 116, alignment: .leading).help(row.label)
+            Image(systemName: windowSymbol(row.window))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(palette.secondaryText)
+                .frame(width: 22, height: 18)
+                .contentShape(Rectangle())
+                .help(row.label)
+                .accessibilityLabel(Text(row.label))
             ModexDashboardQuotaBar(percent: row.percent, color: fill(row.percent))
                 .frame(height: 8)
                 .accessibilityHidden(true)
@@ -325,6 +350,14 @@ struct ModexDashboardQuotaView: View {
         .monospacedDigit()
         .frame(height: 18)
         .accessibilityElement(children: .combine)
+    }
+
+    private func windowSymbol(_ window: ModexDashboardQuotaGroup.Window) -> String {
+        switch window {
+        case .fiveHour: "timer"
+        case .weekly: "calendar"
+        case .other: "gauge.with.dots.needle.50percent"
+        }
     }
 
     private func fill(_ percent: Double?) -> Color {
@@ -370,8 +403,8 @@ private struct ModexDashboardQuotaBar: View {
 #Preview("Dashboard quota windows") {
     ModexDashboardQuotaView(groups: [
         .init(id: "account", name: ModexStrings.text("account.planLimits"), rows: [
-            .init(id: "short", label: ModexAccountPresentation.windowTitle(300), percent: 22),
-            .init(id: "weekly", label: ModexAccountPresentation.windowTitle(10_080), percent: 89)
+            .init(id: "short", label: ModexAccountPresentation.windowTitle(300), window: .fiveHour, percent: 22),
+            .init(id: "weekly", label: ModexAccountPresentation.windowTitle(10_080), window: .weekly, percent: 89)
         ])
     ], style: .colorful)
     .padding()

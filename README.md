@@ -81,6 +81,8 @@ It obtains the semantic version and build number from the compiled executable an
 The dashboard switches between **Codex**, **Google**, and **Claude**. The first
 icon by each name represents a detected local tool or activity, and the second
 represents verified provider data. Select a non-green icon to open its settings.
+Hover over a quota window icon for its full name. The Codex overview separates
+tokens in local threads from lifetime tokens reported by the signed-in account.
 **Open Detail** opens the selected provider's detail view. In **Settings →
 Appearance**, choose Grayscale or Colorful quota bars, independently of the
 System or Black theme. Colors indicate remaining allowance: green above 60%,
