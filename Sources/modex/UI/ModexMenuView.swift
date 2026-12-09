@@ -122,7 +122,7 @@ struct ModexMenuView: View {
             if let latestRateLimits = model.summary?.latestRateLimits {
                 CodexRateLimitOverview(rateLimits: latestRateLimits)
             }
-            CodexAccountMetadataView(metadata: model.codexMetadata)
+            CodexAccountMetadataView(metadata: model.codexMetadata, isRefreshing: model.isRefreshing)
         }
     }
 

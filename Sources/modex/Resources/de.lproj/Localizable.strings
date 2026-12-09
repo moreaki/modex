@@ -283,7 +283,7 @@
 "dashboard.filesDetail" = "Geänderte Dateien: %d";
 "dashboard.fileEvents" = "Änderungsereignisse";
 "dashboard.filesShort" = "%d Dateien";
-"dashboard.intelligenceConnection" = "Codex · %@";
+"dashboard.intelligenceConnection" = "Intelligence · %@";
 "dashboard.mcpCalls" = "MCP-Aufrufe";
 "dashboard.moreActivity" = "Weitere Aktivität";
 "dashboard.none" = "keine";
@@ -506,6 +506,8 @@
 "account.resetDetailsUnavailable" = "Rücksetzdetails nicht verfügbar";
 "account.billingUnavailable" = "Preis, Abrechnungsanbieter und Rücksetzverlauf werden von der Codex CLI nicht bereitgestellt.";
 "account.stale" = "Status nicht verfügbar · zuletzt bekannte Limits";
+"account.unavailable" = "Codex-Kontodaten nicht verfügbar";
+"account.loading" = "Codex-Konto wird geladen…";
 "account.allowed" = "Nutzung verfügbar";
 "account.blocked" = "Nutzung gesperrt";
 "account.unknown" = "Verfügbarkeit unbekannt";
@@ -619,4 +621,11 @@
 "providers.firstImported" = "Erstmals importiert";
 "providers.quotaHeading" = "Kontingent des CLI-Kontos";
 "providers.checkQuota" = "Kontingent prüfen";
-"providers.quotaUnavailable" = "Kontingent nicht verfügbar. Melden Sie sich mit einem Google-Konto bei Antigravity CLI 1.5.22 oder neuer an.";
+"providers.quotaUnavailable" = "Google hat für dieses CLI-Konto keine Kontingente gemeldet.";
+"providers.agyInstall" = "Antigravity CLI installieren";
+"providers.agyMissing" = "Antigravity CLI (agy) wurde nicht gefunden. Installieren Sie es für CLI-Sitzungen und Kontingentabfragen. Desktop-Aktivität und Gemini-API-Importe sind separat verfügbar.";
+"providers.agySetup" = "Einrichtung von Antigravity CLI öffnen";
+"providers.agyOld" = "Kontingentabfragen erfordern Antigravity CLI 1.5.22 oder neuer. Aktualisieren Sie agy und versuchen Sie es erneut.";
+"providers.agyCheckFailed" = "Die Kontingentabfrage hat keine Nutzungsdaten geliefert. Prüfen Sie, ob agy mit einem Google-Konto angemeldet ist, und führen Sie agy usage im Terminal aus.";
+"providers.agyTimedOut" = "Zeitüberschreitung bei der Kontingentabfrage. Versuchen Sie es erneut.";
+"providers.agyReadFailed" = "Das CLI-Kontingent konnte nicht gelesen werden. Prüfen Sie die Installation von Antigravity CLI und versuchen Sie es erneut.";

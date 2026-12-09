@@ -17,11 +17,15 @@ enum ModexProviderCommand {
         return URL(filePath: path, directoryHint: .isDirectory)
     }
 
+    static func isProviderCommand(_ command: String?) -> Bool {
+        guard let command else { return false }
+        return ["--antigravity-status", "--antigravity-desktop-hook", "--antigravity-report", "--antigravity-quota",
+                "--gemini-import", "--gemini-report"].contains(command)
+    }
+
     @discardableResult
     static func runIfRequested(_ arguments: [String]) async -> Bool {
-        guard let command = arguments.first,
-              ["--antigravity-status", "--antigravity-desktop-hook", "--antigravity-report", "--antigravity-quota",
-               "--gemini-import", "--gemini-report"].contains(command) else { return false }
+        guard let command = arguments.first, isProviderCommand(command) else { return false }
         do {
             switch command {
             case "--antigravity-status":
@@ -46,7 +50,7 @@ enum ModexProviderCommand {
                     printReport("providers.quotaHeading", rows)
                     if quota.buckets.isEmpty { print(ModexStrings.text("providers.quotaUnavailable")) }
                 } catch {
-                    reportError("providers.quotaUnavailable")
+                    reportError(ModexProviderPresentation.antigravityQuotaErrorKey(error))
                     Foundation.exit(1)
                 }
             case "--gemini-import":

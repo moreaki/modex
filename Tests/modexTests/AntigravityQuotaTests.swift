@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ModexCore
+@testable import modex
 
 // Structural fixture based on a recorded 1.5.22 `agy usage --json` response.
 private let agyQuotaResponse = #"""
@@ -30,6 +31,27 @@ private let agyQuotaResponse = #"""
     #expect(quota.buckets.last?.disabled == true)
     #expect(throws: AntigravityQuotaService.QuotaError.invalidResponse) {
         try AntigravityQuotaService.decode(Data(#"{"status":"SUCCESS","command":{"name":"models","data":{"groups":[]}}}"#.utf8), observedAt: now)
+    }
+}
+
+@Test func antigravityQuotaSetupMessagesDistinguishInstallUpdateAndSignIn() throws {
+    let cases: [(AntigravityQuotaService.QuotaError, String)] = [
+        (.executableUnavailable, "providers.agyMissing"),
+        (.unsupportedVersion, "providers.agyOld"),
+        (.commandFailed(1), "providers.agyCheckFailed"),
+        (.invalidResponse, "providers.agyCheckFailed"),
+        (.timedOut, "providers.agyTimedOut"),
+        (.launchFailed, "providers.agyReadFailed"),
+    ]
+    for (error, key) in cases {
+        #expect(ModexProviderPresentation.antigravityQuotaErrorKey(error) == key)
+    }
+    let keys = Set(cases.map(\.1)).union(["providers.agyInstall", "providers.agySetup"])
+    for language in ["de", "en", "es", "fr", "it"] {
+        let bundle = try #require(ModexStrings.bundle(for: language))
+        for key in keys {
+            #expect(bundle.localizedString(forKey: key, value: nil, table: nil) != key)
+        }
     }
 }
 

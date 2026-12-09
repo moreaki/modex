@@ -283,7 +283,7 @@
 "dashboard.filesDetail" = "Archivos cambiados: %d";
 "dashboard.fileEvents" = "eventos de cambio";
 "dashboard.filesShort" = "%d archivos";
-"dashboard.intelligenceConnection" = "Codex · %@";
+"dashboard.intelligenceConnection" = "Intelligence · %@";
 "dashboard.mcpCalls" = "Llamadas MCP";
 "dashboard.moreActivity" = "Más actividad";
 "dashboard.none" = "ninguna";
@@ -506,6 +506,8 @@
 "account.resetDetailsUnavailable" = "Detalles de reinicios no disponibles";
 "account.billingUnavailable" = "La CLI de Codex no proporciona el precio, el proveedor de facturación ni el historial de reinicios.";
 "account.stale" = "Estado no disponible · últimos límites conocidos";
+"account.unavailable" = "Datos de la cuenta de Codex no disponibles";
+"account.loading" = "Cargando la cuenta de Codex…";
 "account.allowed" = "Uso disponible";
 "account.blocked" = "Uso bloqueado";
 "account.unknown" = "Disponibilidad desconocida";
@@ -619,4 +621,11 @@
 "providers.firstImported" = "Primera importación";
 "providers.quotaHeading" = "Cuota de la cuenta de la CLI";
 "providers.checkQuota" = "Consultar cuota";
-"providers.quotaUnavailable" = "Cuota no disponible. Inicia sesión con una cuenta de Google en Antigravity CLI 1.5.22 o posterior.";
+"providers.quotaUnavailable" = "Google no ha informado de cuotas para esta cuenta de la CLI.";
+"providers.agyInstall" = "Instalar Antigravity CLI";
+"providers.agyMissing" = "No se ha encontrado Antigravity CLI (agy). Instálala para ver sesiones de la CLI y consultar cuotas. La actividad de escritorio y las importaciones de la API de Gemini están disponibles por separado.";
+"providers.agySetup" = "Abrir la guía de Antigravity CLI";
+"providers.agyOld" = "Para consultar cuotas se necesita Antigravity CLI 1.5.22 o posterior. Actualiza agy e inténtalo de nuevo.";
+"providers.agyCheckFailed" = "La consulta no devolvió datos de uso. Comprueba que agy tenga una sesión iniciada con una cuenta de Google y prueba agy usage en Terminal.";
+"providers.agyTimedOut" = "Se ha agotado el tiempo de espera de la consulta de cuotas. Inténtalo de nuevo.";
+"providers.agyReadFailed" = "No se ha podido leer la cuota de la CLI. Comprueba la instalación de Antigravity CLI e inténtalo de nuevo.";

@@ -5,8 +5,11 @@ import SwiftUI
 @main
 enum ModexMain {
     @MainActor
-    static func main() async {
-        if await ModexProviderCommand.runIfRequested(Array(CommandLine.arguments.dropFirst())) { return }
+    static func main() {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if ModexProviderCommand.isProviderCommand(arguments.first) {
+            runCommand { await ModexProviderCommand.runIfRequested(arguments) }
+        }
         if CommandLine.arguments.contains("--version") {
             print("modex \(ModexApplicationVersion.current) (\(ModexApplicationVersion.buildNumber))")
             return
@@ -20,11 +23,21 @@ enum ModexMain {
             return
         }
         if CommandLine.arguments.contains("--once") {
-            await printSummary(configuration: Self.oneShotConfiguration())
-            return
+            let configuration = oneShotConfiguration()
+            runCommand { await printSummary(configuration: configuration) }
         }
 
+        // Keep AppKit's run loop outside a MainActor job. App.main never
+        // returns, which would keep subsequent MainActor work queued behind it.
         ModexDesktopApplication.main()
+    }
+
+    private static func runCommand(_ operation: @escaping @Sendable () async -> Void) -> Never {
+        Task {
+            await operation()
+            Foundation.exit(0)
+        }
+        dispatchMain()
     }
 
     private static func printSummary(configuration: ModexMonitorConfiguration) async {

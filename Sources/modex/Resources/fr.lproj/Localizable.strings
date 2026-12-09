@@ -283,7 +283,7 @@
 "dashboard.filesDetail" = "Fichiers modifiés : %d";
 "dashboard.fileEvents" = "événements de modification";
 "dashboard.filesShort" = "%d fichiers";
-"dashboard.intelligenceConnection" = "Codex · %@";
+"dashboard.intelligenceConnection" = "Intelligence · %@";
 "dashboard.mcpCalls" = "Appels MCP";
 "dashboard.moreActivity" = "Activité supplémentaire";
 "dashboard.none" = "aucune";
@@ -506,6 +506,8 @@
 "account.resetDetailsUnavailable" = "Détails des réinitialisations indisponibles";
 "account.billingUnavailable" = "Le prix, le prestataire de facturation et l’historique des réinitialisations ne sont pas fournis par la CLI Codex.";
 "account.stale" = "État indisponible · dernières limites connues";
+"account.unavailable" = "Données du compte Codex indisponibles";
+"account.loading" = "Chargement du compte Codex…";
 "account.allowed" = "Utilisation disponible";
 "account.blocked" = "Utilisation bloquée";
 "account.unknown" = "Disponibilité inconnue";
@@ -619,4 +621,11 @@
 "providers.firstImported" = "Première importation";
 "providers.quotaHeading" = "Quota du compte CLI";
 "providers.checkQuota" = "Vérifier le quota";
-"providers.quotaUnavailable" = "Quota indisponible. Connectez-vous avec un compte Google dans Antigravity CLI 1.5.22 ou ultérieur.";
+"providers.quotaUnavailable" = "Google n’a signalé aucun quota pour ce compte CLI.";
+"providers.agyInstall" = "Installer Antigravity CLI";
+"providers.agyMissing" = "Antigravity CLI (agy) est introuvable. Installez-le pour voir les sessions CLI et consulter les quotas. L’activité de bureau et les imports de l’API Gemini sont disponibles séparément.";
+"providers.agySetup" = "Ouvrir le guide d’Antigravity CLI";
+"providers.agyOld" = "La consultation des quotas exige Antigravity CLI 1.5.22 ou ultérieur. Mettez agy à jour et réessayez.";
+"providers.agyCheckFailed" = "La consultation des quotas n’a renvoyé aucune donnée d’utilisation. Vérifiez qu’agy est connecté à un compte Google, puis essayez agy usage dans Terminal.";
+"providers.agyTimedOut" = "La consultation des quotas a expiré. Réessayez.";
+"providers.agyReadFailed" = "Impossible de lire le quota CLI. Vérifiez l’installation d’Antigravity CLI et réessayez.";

@@ -55,6 +55,16 @@ enum ModexProviderPresentation {
         return [observed].compactMap { $0 } + quotas
     }
 
+    static func antigravityQuotaErrorKey(_ error: Error) -> String {
+        switch error as? AntigravityQuotaService.QuotaError {
+        case .executableUnavailable: "providers.agyMissing"
+        case .unsupportedVersion: "providers.agyOld"
+        case .timedOut: "providers.agyTimedOut"
+        case .commandFailed, .invalidResponse: "providers.agyCheckFailed"
+        default: "providers.agyReadFailed"
+        }
+    }
+
     private static func quotaValue(fraction: Double?, amount: Double?, resetAt: Date?, disabled: Bool = false) -> String? {
         var parts: [String] = []
         if disabled {

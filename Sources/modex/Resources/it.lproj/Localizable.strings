@@ -283,7 +283,7 @@
 "dashboard.filesDetail" = "File modificati: %d";
 "dashboard.fileEvents" = "eventi di modifica";
 "dashboard.filesShort" = "%d file";
-"dashboard.intelligenceConnection" = "Codex · %@";
+"dashboard.intelligenceConnection" = "Intelligence · %@";
 "dashboard.mcpCalls" = "Chiamate MCP";
 "dashboard.moreActivity" = "Altra attività";
 "dashboard.none" = "nessuna";
@@ -506,6 +506,8 @@
 "account.resetDetailsUnavailable" = "Dettagli dei ripristini non disponibili";
 "account.billingUnavailable" = "La CLI di Codex non fornisce prezzo, gestore della fatturazione o cronologia dei ripristini.";
 "account.stale" = "Stato non disponibile · ultimi limiti noti";
+"account.unavailable" = "Dati dell’account Codex non disponibili";
+"account.loading" = "Caricamento dell’account Codex…";
 "account.allowed" = "Utilizzo disponibile";
 "account.blocked" = "Utilizzo bloccato";
 "account.unknown" = "Disponibilità sconosciuta";
@@ -619,4 +621,11 @@
 "providers.firstImported" = "Prima importazione";
 "providers.quotaHeading" = "Quota dell’account CLI";
 "providers.checkQuota" = "Controlla quota";
-"providers.quotaUnavailable" = "Quota non disponibile. Accedi con un account Google in Antigravity CLI 1.5.22 o successiva.";
+"providers.quotaUnavailable" = "Google non ha segnalato quote per questo account CLI.";
+"providers.agyInstall" = "Installa Antigravity CLI";
+"providers.agyMissing" = "Antigravity CLI (agy) non è stato trovato. Installalo per visualizzare le sessioni CLI e controllare le quote. L’attività desktop e le importazioni dell’API Gemini sono disponibili separatamente.";
+"providers.agySetup" = "Apri la guida di Antigravity CLI";
+"providers.agyOld" = "Il controllo delle quote richiede Antigravity CLI 1.5.22 o successiva. Aggiorna agy e riprova.";
+"providers.agyCheckFailed" = "Il controllo delle quote non ha restituito dati di utilizzo. Verifica che agy sia connesso a un account Google e prova agy usage nel Terminale.";
+"providers.agyTimedOut" = "Il controllo delle quote ha superato il tempo di attesa. Riprova.";
+"providers.agyReadFailed" = "Non è stato possibile leggere la quota della CLI. Verifica l’installazione di Antigravity CLI e riprova.";

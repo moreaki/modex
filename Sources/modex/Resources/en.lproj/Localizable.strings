@@ -283,7 +283,7 @@
 "dashboard.filesDetail" = "Files changed: %d";
 "dashboard.fileEvents" = "change events";
 "dashboard.filesShort" = "%d files";
-"dashboard.intelligenceConnection" = "Codex · %@";
+"dashboard.intelligenceConnection" = "Intelligence · %@";
 "dashboard.mcpCalls" = "MCP calls";
 "dashboard.moreActivity" = "More activity";
 "dashboard.none" = "none";
@@ -506,6 +506,8 @@
 "account.resetDetailsUnavailable" = "Reset details unavailable";
 "account.billingUnavailable" = "Price, billing provider, and reset history are not provided by the Codex CLI.";
 "account.stale" = "Status unavailable · last known limits";
+"account.unavailable" = "Codex account data unavailable";
+"account.loading" = "Loading Codex account…";
 "account.allowed" = "Usage available";
 "account.blocked" = "Usage blocked";
 "account.unknown" = "Availability unknown";
@@ -619,4 +621,11 @@
 "providers.firstImported" = "First imported";
 "providers.quotaHeading" = "CLI account quota";
 "providers.checkQuota" = "Check quota";
-"providers.quotaUnavailable" = "Quota unavailable. Sign in to Antigravity CLI 1.5.22 or later with a Google account.";
+"providers.quotaUnavailable" = "Google reported no quota buckets for this CLI account.";
+"providers.agyInstall" = "Install Antigravity CLI";
+"providers.agyMissing" = "Antigravity CLI (agy) was not found. Install it for CLI sessions and quota checks. Desktop activity and Gemini API imports are available separately.";
+"providers.agySetup" = "Open Antigravity CLI setup";
+"providers.agyOld" = "Quota checks need Antigravity CLI 1.5.22 or later. Update agy and try again.";
+"providers.agyCheckFailed" = "The quota check did not return usage. Confirm that agy is signed in with a Google account and try agy usage in Terminal.";
+"providers.agyTimedOut" = "The quota check timed out. Try again.";
+"providers.agyReadFailed" = "Could not read CLI quota. Check the Antigravity CLI installation and try again.";

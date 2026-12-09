@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CodexAccountMetadataView: View {
     let metadata: CodexMetadataSnapshot
+    var isRefreshing = false
     @State private var showingDetails = false
     @Environment(\.modexPalette) private var palette
 
@@ -134,6 +135,10 @@ struct CodexAccountMetadataView: View {
     }
 
     private var availability: String {
+        if metadata.limits == nil {
+            if isRefreshing { return ModexStrings.text("account.loading") }
+            if metadata.refreshFailed { return ModexStrings.text("account.unavailable") }
+        }
         if metadata.refreshFailed { return ModexStrings.text("account.stale") }
         switch metadata.limits?.ordinaryUsageAllowed {
         case true: return ModexStrings.text("account.allowed")

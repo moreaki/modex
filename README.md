@@ -80,9 +80,13 @@ It obtains the semantic version and build number from the compiled executable an
 
 Open **Provider usage** from the menu-bar footer or from Thread Detail. Each tab shows the source and last observation. Antigravity CLI and Desktop maintain up to 48 recent observations each. Session state expires after two minutes. These sources work locally and make no model requests.
 
+Install `agy` if you want to monitor Antigravity CLI sessions or check the quota of the Google account signed in to that CLI. Antigravity Desktop activity, imported Gemini API usage, and Codex monitoring are available independently of `agy`.
+
 ### Antigravity CLI
 
-Install and sign into [Antigravity CLI](https://antigravity.google/docs/cli/tutorial/) with your Google account. Add this block to `~/.gemini/antigravity-cli/settings.json`, replacing `/absolute/path/to/Modex` with the full executable path, including `.build/Modex.app/Contents/MacOS/Modex` when using the packaged app. Keep the existing JSON keys. `stack_with_default` keeps the built-in status line visible.
+Use **Install Antigravity CLI** in the CLI tab to open [Google's installation guide](https://antigravity.google/docs/getting-started/?tab=cli). Google's macOS installer places `agy` in `~/.local/bin/agy` by default. Verify the installation with `~/.local/bin/agy --version`, then run `~/.local/bin/agy` in Terminal and sign in with your Google account. Reopen the CLI tab or click Refresh to detect the installation.
+
+To monitor conversations, add this block to `~/.gemini/antigravity-cli/settings.json`, replacing `/absolute/path/to/Modex` with the full executable path, including `.build/Modex.app/Contents/MacOS/Modex` when using the packaged app. Keep the existing JSON keys. `stack_with_default` keeps the built-in status line visible.
 
 ```json
 {
@@ -96,7 +100,7 @@ Install and sign into [Antigravity CLI](https://antigravity.google/docs/cli/tuto
 
 If you already run a custom status-line command, leave its settings in place and chain the receiver inside your wrapper, feeding the same original JSON to both commands. Capture starts once the CLI supplies a conversation ID. The receiver writes no status text and discards email and unneeded fields. Quota rows show Google’s reported bucket IDs, remaining values and reset timestamps. Google’s `/credits` panel shows balances. [Status-line contract](https://antigravity.google/docs/cli/statusline/)
 
-**Check quota** queries the CLI’s signed-in Google account on demand with Antigravity CLI 1.5.22 or later. It also works outside a conversation. Modex looks in `~/.local/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`. Gemini API-key sessions use project limits. [Antigravity quota command](https://antigravity.google/docs/cli/commands/usage/#checking-usage-from-your-shell)
+**Check quota** queries the CLI’s signed-in Google account on demand with Antigravity CLI 1.5.22 or later. It works outside a conversation and requires only the installed CLI and Google sign-in. Modex looks for `agy` in `~/.local/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`. Gemini API-key sessions use project limits. [Antigravity quota command](https://antigravity.google/docs/cli/commands/usage/#checking-usage-from-your-shell)
 
 ### Antigravity Desktop
 
