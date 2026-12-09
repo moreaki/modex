@@ -652,6 +652,8 @@
 "dashboard.provider.claudeSettings" = "Réglages Claude";
 "dashboard.provider.claudeMissing" = "Claude Code est introuvable.";
 "dashboard.provider.claudeWaiting" = "En attente de données de la ligne d’état de Claude Code.";
+"dashboard.provider.claudeDesktopDetected" = "Claude Desktop détecté";
+"dashboard.provider.claudeDesktopSetup" = "Installez Claude Code et configurez sa ligne d’état pour obtenir les données d’utilisation.";
 "dashboard.provider.quotaGroup" = "Groupe de quotas";
 "dashboard.provider.localTokens" = "Jetons locaux";
 "dashboard.provider.context" = "Contexte le plus utilisé";

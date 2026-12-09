@@ -93,9 +93,13 @@ struct ModexDashboardOverview: View {
 
     @ViewBuilder
     private func indicator(_ provider: ModexDashboardProvider, _ state: Indicator) -> some View {
+        let desktop = state == .local && provider == .claude && providers.claudeDesktopDetected
+        let key = if desktop { "dashboard.provider.claudeDesktopDetected" }
+            else if state == .setup && provider == .claude && providers.claudeNeedsCodeSetup { "dashboard.provider.claudeDesktopSetup" }
+            else { "dashboard.provider.\(state.key)" }
         let label = ModexStrings.format("dashboard.provider.status", provider.title,
-                                        ModexStrings.text("dashboard.provider.\(state.key)"))
-        let image = Image(systemName: state.symbol)
+                                        ModexStrings.text(key))
+        let image = Image(systemName: desktop ? "macwindow" : state.symbol)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(indicatorColor(state))
             .frame(width: 23, height: 30)
@@ -124,7 +128,7 @@ struct ModexDashboardOverview: View {
         switch provider {
         case .codex: !model.intelligenceExecutables.isEmpty || (model.summary?.sessionsScanned ?? 0) > 0
         case .google: providers.googleExecutable != nil || providers.googleDesktopDetected
-        case .claude: providers.claudeExecutable != nil || providers.claudeSample != nil
+        case .claude: providers.claudeDesktopDetected || providers.claudeExecutable != nil || providers.claudeSample != nil
         }
     }
 
@@ -169,6 +173,7 @@ struct ModexDashboardOverview: View {
         case .google: return providers.googleQuotaErrorKey
             ?? (providers.googleQuota == nil ? "dashboard.provider.googleSetup" : "dashboard.provider.noQuota")
         case .claude:
+            if providers.claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
             if !isLocal(.claude) { return "dashboard.provider.claudeMissing" }
             return providers.claudeSample == nil ? "dashboard.provider.claudeWaiting" : "dashboard.provider.noQuota"
         }

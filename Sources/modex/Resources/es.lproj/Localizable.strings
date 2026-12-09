@@ -652,6 +652,8 @@
 "dashboard.provider.claudeSettings" = "Ajustes de Claude";
 "dashboard.provider.claudeMissing" = "No se encontró Claude Code.";
 "dashboard.provider.claudeWaiting" = "Esperando datos de la línea de estado de Claude Code.";
+"dashboard.provider.claudeDesktopDetected" = "Claude Desktop detectado";
+"dashboard.provider.claudeDesktopSetup" = "Instala Claude Code y configura su línea de estado para ver los datos de uso.";
 "dashboard.provider.quotaGroup" = "Grupo de cuotas";
 "dashboard.provider.localTokens" = "Tókenes locales";
 "dashboard.provider.context" = "Mayor uso de contexto";

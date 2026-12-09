@@ -652,6 +652,8 @@
 "dashboard.provider.claudeSettings" = "Claude Settings";
 "dashboard.provider.claudeMissing" = "Claude Code was not found.";
 "dashboard.provider.claudeWaiting" = "Waiting for a Claude Code status-line sample.";
+"dashboard.provider.claudeDesktopDetected" = "Claude Desktop detected";
+"dashboard.provider.claudeDesktopSetup" = "Install Claude Code and configure its status line for usage data.";
 "dashboard.provider.quotaGroup" = "Quota group";
 "dashboard.provider.localTokens" = "Local tokens";
 "dashboard.provider.context" = "Highest thread context";

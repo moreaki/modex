@@ -11,6 +11,7 @@ final class ModexDashboardProviderState: ObservableObject {
     @Published private(set) var checkingGoogle = false
     @Published private(set) var desktopCount: Int?
     @Published private(set) var geminiProjectCount: Int?
+    @Published private(set) var claudeDesktopDetected = false
     @Published private(set) var claudeExecutable: URL?
     @Published private(set) var claudeSample: ClaudeCodeMonitor.Observation?
     @Published private(set) var claudeSignIn: ClaudeCodeMonitor.SignIn?
@@ -22,6 +23,7 @@ final class ModexDashboardProviderState: ObservableObject {
     private var claudeTask: Task<Void, Never>?
     private var claudeSampleCutoff = Date.distantPast
     private var refreshGeneration = 0
+    private var claudeDesktopRefreshGeneration = 0
     private var claudeReadGeneration = 0
 
     deinit {
@@ -32,6 +34,8 @@ final class ModexDashboardProviderState: ObservableObject {
     func reload(claudePath: String) async {
         refreshGeneration += 1
         let generation = refreshGeneration
+        await reloadClaudeDesktop()
+        guard !Task.isCancelled, generation == refreshGeneration else { return }
         let readings = await Task.detached(priority: .utility) {
             let google = AntigravityQuotaService.discoverExecutable()
             let claude = ClaudeCodeMonitor.discoverExecutable(configuredPath: claudePath)
@@ -64,6 +68,20 @@ final class ModexDashboardProviderState: ObservableObject {
         }
         claudeExecutable = readings.1
         await reloadClaudeSample()
+    }
+
+    func reloadClaudeDesktop() async {
+        claudeDesktopRefreshGeneration += 1
+        let generation = claudeDesktopRefreshGeneration
+        let detected = await Task.detached(priority: .utility) {
+            ModexClaudeDesktopDiscovery.isInstalled()
+        }.value
+        guard !Task.isCancelled, generation == claudeDesktopRefreshGeneration else { return }
+        if claudeDesktopDetected != detected { claudeDesktopDetected = detected }
+    }
+
+    var claudeNeedsCodeSetup: Bool {
+        claudeDesktopDetected && claudeExecutable == nil && claudeSample == nil
     }
 
     func reloadClaudeSample() async {

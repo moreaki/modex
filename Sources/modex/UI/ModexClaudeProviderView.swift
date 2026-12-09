@@ -12,6 +12,10 @@ struct ModexClaudeProviderView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label(ModexStrings.text("dashboard.provider.claudeSettings"), systemImage: "terminal")
                     .font(.headline)
+                if providers.claudeDesktopDetected {
+                    Label(ModexStrings.text("dashboard.provider.claudeDesktopDetected"), systemImage: "macwindow")
+                        .font(.callout)
+                }
                 HStack {
                     TextField(ModexStrings.text("dashboard.provider.executablePath"), text: $executablePath)
                         .onSubmit(saveExecutable)
@@ -87,6 +91,7 @@ struct ModexClaudeProviderView: View {
 
     private var captureKey: String {
         if providers.claudeReadFailed { return "dashboard.provider.failed" }
+        if providers.claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
         if let sample = providers.claudeSample {
             return sample.isStale(at: Date()) ? "dashboard.provider.stale" : "dashboard.provider.verified"
         }

@@ -28,6 +28,7 @@ struct ModexDesktopApplication: App {
             ModexMenuBarLabel(model: controller.model)
                 .task {
                     controller.start()
+                    await controller.model.dashboardProviders.reloadClaudeDesktop()
                 }
         }
         .menuBarExtraStyle(.window)

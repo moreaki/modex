@@ -652,6 +652,8 @@
 "dashboard.provider.claudeSettings" = "Claude-Einstellungen";
 "dashboard.provider.claudeMissing" = "Claude Code wurde nicht gefunden.";
 "dashboard.provider.claudeWaiting" = "Warte auf Daten aus der Statuszeile von Claude Code.";
+"dashboard.provider.claudeDesktopDetected" = "Claude Desktop erkannt";
+"dashboard.provider.claudeDesktopSetup" = "Für Nutzungsdaten Claude Code installieren und die Statuszeile einrichten.";
 "dashboard.provider.quotaGroup" = "Kontingentgruppe";
 "dashboard.provider.localTokens" = "Lokale Tokens";
 "dashboard.provider.context" = "Höchste Kontextauslastung";

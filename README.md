@@ -144,6 +144,10 @@ The Gemini view covers these local imports. Use Google AI Studio’s **Dashboard
 
 ### Claude Code
 
+Modex detects Claude Desktop in `/Applications` or `~/Applications` on startup
+and dashboard refresh. This turns the local indicator green; it does not
+verify usage data. The usage indicator still requires a Claude Code sample.
+
 Install and sign in through [Claude Code](https://code.claude.com/docs/en/quickstart).
 In **Claude Settings**, select an executable path if discovery does not find
 your CLI. **Check sign-in** reads `claude auth status` without starting a session.

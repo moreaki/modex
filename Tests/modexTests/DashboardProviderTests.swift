@@ -119,3 +119,28 @@ import Testing
         try ClaudeCodeMonitor.decodeSignIn(Data(#"{"loggedIn":true}"#.utf8), status: 1)
     }
 }
+
+@Test func claudeDesktopDiscoveryRecognizesOnlyInstalledApplicationBundles() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "modex-claude-app-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let system = folder.appending(path: "system/Applications")
+    let user = folder.appending(path: "user/Applications")
+    let candidates = [system, user]
+    #expect(!ModexClaudeDesktopDiscovery.isInstalled(in: candidates))
+
+    func install(in directory: URL, id: String, type: String) throws {
+        let contents = directory.appending(path: "Claude.app/Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        let info = ["CFBundleIdentifier": id, "CFBundlePackageType": type]
+        try PropertyListEncoder().encode(info).write(to: contents.appending(path: "Info.plist"))
+    }
+
+    try install(in: system, id: "example.other", type: "APPL")
+    try install(in: user, id: "com.anthropic.claudefordesktop", type: "BNDL")
+    #expect(!ModexClaudeDesktopDiscovery.isInstalled(in: candidates))
+
+    try install(in: user, id: "com.anthropic.claudefordesktop", type: "APPL")
+    #expect(ModexClaudeDesktopDiscovery.isInstalled(in: candidates))
+    try FileManager.default.removeItem(at: user.appending(path: "Claude.app"))
+    #expect(!ModexClaudeDesktopDiscovery.isInstalled(in: candidates))
+}
