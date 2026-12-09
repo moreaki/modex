@@ -717,3 +717,7 @@
 "providers.setup.retry" = "Retry";
 "providers.setup.done" = "Done";
 "providers.setup.continues" = "If you close this window, installation continues in the background.";
+"providers.setup.checkingAfterTimeout" = "Installer timed out. Checking whether the CLI was installed…";
+"providers.setup.checkingConnection" = "Checking the connection…";
+"providers.setup.quotaVerified" = "Connected. Quota verified.";
+"providers.setup.quotaNotVerified" = "Quota connection not yet verified.";

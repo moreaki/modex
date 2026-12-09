@@ -19,10 +19,12 @@ struct ModexProviderInstallationWindow: View {
                     Text(ModexStrings.text("providers.setup.consent"))
                         .foregroundStyle(palette.secondaryText)
                 case .installing(let phase, let budget): progress(phase, budget: budget)
+                case .checkingAfterTimeout:
+                    ProgressView(ModexStrings.text("providers.setup.checkingAfterTimeout"))
                 case .installFailed, .verificationFailed, .timedOut:
                     let key = switch status {
                     case .verificationFailed: "providers.setup.verificationFailed"
-                    case .timedOut: "providers.setup.timedOut"
+                    case .timedOut: state.executable(for: provider) == nil ? "providers.setup.timedOut" : "providers.setup.verificationFailed"
                     default: "providers.setup.installFailed"
                     }
                     Label(ModexStrings.text(key), systemImage: "exclamationmark.triangle")
@@ -48,7 +50,7 @@ struct ModexProviderInstallationWindow: View {
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(provider == .claude && !model.settings.claudeExecutablePath.isEmpty)
-                    } else if !status.isInstalling {
+                    } else if !status.busy {
                         Button(ModexStrings.text("providers.setup.done"), action: close)
                             .keyboardShortcut(.defaultAction)
                     }

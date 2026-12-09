@@ -20,6 +20,12 @@ enum ModexProviderSetup: String, Sendable {
 
     enum Failure: Error { case install, verification, terminal }
 
+    func installedVersionAfterTimeout(claudePath: String) async -> String? {
+        await Task.detached(priority: .utility) {
+            executable(claudePath: claudePath).flatMap(ModexCLIVersion.read)
+        }.value
+    }
+
     enum InstallPhase: String, Sendable {
         case downloading, checkingRelease, installing, checkingVersion
 
@@ -75,33 +81,59 @@ enum ModexProviderSetup: String, Sendable {
         return version
     }
 
-    func openSignIn(executable: URL) async throws {
+    struct SignInSession: Sendable {
+        let launcher: URL
+        let pidFile: URL
+        let launchedAt = ProcessInfo.processInfo.systemUptime
+
+        var isActive: Bool {
+            if let data = try? String(contentsOf: pidFile, encoding: .utf8),
+               let pid = Int32(data.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 {
+                return kill(pid, 0) == 0 || errno == EPERM
+            }
+            return ProcessInfo.processInfo.systemUptime - launchedAt < 20
+                && FileManager.default.fileExists(atPath: launcher.path)
+        }
+    }
+
+    func openSignIn(executable: URL) async throws -> SignInSession {
         let worker = Task.detached(priority: .utility) {
             guard executable.isFileURL, FileManager.default.isExecutableFile(atPath: executable.path) else { throw Failure.terminal }
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 .appending(path: "Modex/SignIn", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
-            let launcher = base.appending(path: "\(UUID()).command")
+            let id = UUID().uuidString
+            let launcher = base.appending(path: "\(rawValue)-sign-in-\(id).command")
+            let pidFile = base.appending(path: "\(id).pid")
             do {
-                try Data(signInScript(executable: executable, directory: base).utf8).write(to: launcher, options: .withoutOverwriting)
+                try Data(signInScript(executable: executable, directory: base, pidFile: pidFile).utf8)
+                    .write(to: launcher, options: .withoutOverwriting)
                 try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: launcher.path)
                 try Self.run("/usr/bin/open", ["-b", "com.apple.Terminal", launcher.path], timeout: 8)
             } catch {
                 try? FileManager.default.removeItem(at: launcher)
                 throw Failure.terminal
             }
+            return SignInSession(launcher: launcher, pidFile: pidFile)
         }
-        try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+        return try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
     }
 
-    func signInScript(executable: URL, directory: URL) -> String {
+    func signInScript(executable: URL, directory: URL, pidFile: URL) -> String {
         let arguments = self == .claude ? " auth login" : ""
         return """
         #!/bin/sh
         cd \(Self.shellQuote(directory.path)) || exit 1
+        umask 077
+        pid_file=\(Self.shellQuote(pidFile.path))
+        printf '%s\\n' "$$" > "$pid_file" || exit 1
+        trap '/bin/rm -f -- "$pid_file"' EXIT
+        trap 'exit 129' HUP
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
         /bin/rm -f -- "$0"
-        exec \(Self.shellQuote(executable.path))\(arguments)
+        \(Self.shellQuote(executable.path))\(arguments)
 
         """
     }

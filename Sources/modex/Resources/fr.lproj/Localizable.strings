@@ -717,3 +717,7 @@
 "providers.setup.retry" = "Réessayer";
 "providers.setup.done" = "Terminé";
 "providers.setup.continues" = "Si vous fermez cette fenêtre, l’installation se poursuit en arrière-plan.";
+"providers.setup.checkingAfterTimeout" = "Le délai a expiré. Vérification de l’installation de la CLI…";
+"providers.setup.checkingConnection" = "Vérification de la connexion…";
+"providers.setup.quotaVerified" = "Connecté. Quota vérifié.";
+"providers.setup.quotaNotVerified" = "Connexion au service de quotas non vérifiée.";

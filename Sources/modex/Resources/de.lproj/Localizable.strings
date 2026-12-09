@@ -717,3 +717,7 @@
 "providers.setup.retry" = "Erneut versuchen";
 "providers.setup.done" = "Fertig";
 "providers.setup.continues" = "Wenn du dieses Fenster schließt, läuft die Installation im Hintergrund weiter.";
+"providers.setup.checkingAfterTimeout" = "Zeitlimit erreicht. Es wird geprüft, ob die CLI installiert wurde…";
+"providers.setup.checkingConnection" = "Verbindung wird geprüft…";
+"providers.setup.quotaVerified" = "Verbunden. Kontingent geprüft.";
+"providers.setup.quotaNotVerified" = "Kontingentverbindung noch nicht geprüft.";

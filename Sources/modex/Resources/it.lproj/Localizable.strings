@@ -717,3 +717,7 @@
 "providers.setup.retry" = "Riprova";
 "providers.setup.done" = "Fine";
 "providers.setup.continues" = "Se chiudi questa finestra, l’installazione prosegue in secondo piano.";
+"providers.setup.checkingAfterTimeout" = "Tempo scaduto. Verifica dell’installazione della CLI…";
+"providers.setup.checkingConnection" = "Verifica della connessione…";
+"providers.setup.quotaVerified" = "Connesso. Quota verificata.";
+"providers.setup.quotaNotVerified" = "Connessione alla quota non ancora verificata.";

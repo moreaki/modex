@@ -717,3 +717,7 @@
 "providers.setup.retry" = "Reintentar";
 "providers.setup.done" = "Listo";
 "providers.setup.continues" = "Si cierras esta ventana, la instalación continúa en segundo plano.";
+"providers.setup.checkingAfterTimeout" = "Se agotó el tiempo. Comprobando si se instaló la CLI…";
+"providers.setup.checkingConnection" = "Comprobando la conexión…";
+"providers.setup.quotaVerified" = "Conectado. Cuota verificada.";
+"providers.setup.quotaNotVerified" = "Aún no se ha verificado la conexión de cuota.";

@@ -38,7 +38,8 @@ import Testing
 
     for (provider, expected) in [(ModexProviderSetup.antigravity, "0\n"), (.claude, "2\nauth\nlogin\n")] {
         let launcher = folder.appending(path: "\(provider.rawValue).command")
-        try Data(provider.signInScript(executable: executable, directory: folder).utf8).write(to: launcher)
+        let pidFile = folder.appending(path: "\(provider.rawValue).pid")
+        try Data(provider.signInScript(executable: executable, directory: folder, pidFile: pidFile).utf8).write(to: launcher)
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = [launcher.path]
@@ -49,6 +50,7 @@ import Testing
         #expect(process.terminationStatus == 0)
         #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == expected)
         #expect(!files.fileExists(atPath: launcher.path))
+        #expect(!files.fileExists(atPath: pidFile.path))
     }
 }
 
@@ -65,12 +67,12 @@ import Testing
 @Test func installationWindowCanBeReopenedAndKeepsTheTimeoutResult() async throws {
     let (events, event) = AsyncStream<Void>.makeStream()
     let (release, proceed) = AsyncStream<Void>.makeStream()
-    let state = ModexDashboardProviderState { _, _, onPhase in
+    let state = ModexDashboardProviderState(runInstall: { _, _, onPhase in
         await onPhase(.checkingVersion)
         event.yield(())
         for await _ in release { break }
         throw AntigravityQuotaService.QuotaError.timedOut
-    }
+    }, recoverVersion: { _, _ in nil })
     defer { proceed.finish() }
     state.showInstall(.antigravity)
     #expect(state.setup[.antigravity] == .ready)
@@ -89,6 +91,30 @@ import Testing
     }
     state.showInstall(.antigravity)
     #expect(state.setup[.antigravity] == .timedOut)
+}
+
+@MainActor
+@Test func timeoutWithAWorkingBinaryShowsVerifiedInstallation() async throws {
+    let state = ModexDashboardProviderState(runInstall: { _, _, _ in
+        throw AntigravityQuotaService.QuotaError.timedOut
+    }, recoverVersion: { _, _ in "1.5.27" })
+    state.showInstall(.antigravity)
+    state.install(.antigravity, claudePath: "")
+    for _ in 0..<100 where state.setup[.antigravity] != .verified("1.5.27") {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(state.setup[.antigravity] == .verified("1.5.27"))
+}
+
+@Test func quotaSubprocessAlwaysReceivesAHomeDirectory() throws {
+    let (defaultOutput, defaultStatus) = try AntigravityQuotaService.readCLI(URL(filePath: "/usr/bin/printenv"),
+        arguments: ["HOME"], timeout: 2, maximumBytes: 4096)
+    #expect(defaultStatus == 0)
+    #expect(String(decoding: defaultOutput, as: UTF8.self).trimmingCharacters(in: .newlines) == NSHomeDirectory())
+    let (explicitOutput, explicitStatus) = try AntigravityQuotaService.readCLI(URL(filePath: "/usr/bin/printenv"),
+        arguments: ["HOME"], timeout: 2, maximumBytes: 4096, environment: [:])
+    #expect(explicitStatus == 0)
+    #expect(String(decoding: explicitOutput, as: UTF8.self).trimmingCharacters(in: .newlines) == NSHomeDirectory())
 }
 
 @Test func timedOutInstallStopsItsChildProcess() throws {

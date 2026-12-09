@@ -10,13 +10,16 @@ final class ModexDashboardProviderState: ObservableObject {
     enum SetupState: Equatable {
         case ready
         case installing(ModexProviderSetup.InstallPhase, ModexProviderSetup.InstallBudget)
-        case verified(String), installFailed, verificationFailed, timedOut, openingTerminal, signInOpened, terminalFailed
+        case verified(String), installFailed, verificationFailed, timedOut, checkingAfterTimeout
 
         var isInstalling: Bool { if case .installing = self { true } else { false } }
-        var busy: Bool { isInstalling || self == .openingTerminal }
+        var busy: Bool { isInstalling || self == .checkingAfterTimeout }
     }
 
+    enum SignInHandoff: Equatable { case opening, active, ended, failed }
+
     @Published private(set) var setup: [ModexProviderSetup: SetupState] = [:]
+    @Published private(set) var signInHandoff: [ModexProviderSetup: SignInHandoff] = [:]
     @Published private(set) var installProvider: ModexProviderSetup?
     @Published private(set) var googleExecutable: URL?
     @Published private(set) var googleDesktopDetected = false
@@ -36,45 +39,54 @@ final class ModexDashboardProviderState: ObservableObject {
     private var googleTask: Task<Void, Never>?
     private var claudeTask: Task<Void, Never>?
     private var setupTasks: [ModexProviderSetup: Task<Void, Never>] = [:]
+    private var signInTasks: [ModexProviderSetup: Task<Void, Never>] = [:]
     private var claudeSampleCutoff = Date.distantPast
     private var refreshGeneration = 0
     private var claudeDesktopRefreshGeneration = 0
     private var claudeReadGeneration = 0
     private let runInstall: InstallRunner
+    private let recoverVersion: @Sendable (ModexProviderSetup, String) async -> String?
 
     init(runInstall: @escaping InstallRunner = { provider, budget, onPhase in
         try await provider.install(budget: budget, onPhase: onPhase)
+    }, recoverVersion: @escaping @Sendable (ModexProviderSetup, String) async -> String? = { provider, path in
+        await provider.installedVersionAfterTimeout(claudePath: path)
     }) {
         self.runInstall = runInstall
+        self.recoverVersion = recoverVersion
     }
 
     deinit {
         googleTask?.cancel()
         claudeTask?.cancel()
         for task in setupTasks.values { task.cancel() }
+        for task in signInTasks.values { task.cancel() }
     }
 
     func showInstall(_ provider: ModexProviderSetup) {
-        guard !setup.values.contains(where: \.isInstalling) || installProvider == provider else { return }
+        guard !setup.values.contains(where: \.busy) || installProvider == provider else { return }
         installProvider = provider
         if setup[provider] == nil && executable(for: provider) == nil { setup[provider] = .ready }
     }
 
     func install(_ provider: ModexProviderSetup, claudePath: String) {
         guard setupTasks[provider] == nil, executable(for: provider) == nil,
-              !setup.values.contains(where: \.isInstalling),
+              !setup.values.contains(where: \.busy),
               provider != .claude || claudePath.isEmpty else { return }
         installProvider = provider
         let budget = ModexProviderSetup.InstallBudget()
         setup[provider] = .installing(.downloading, budget)
-        setupTasks[provider] = Task { [weak self, runInstall] in
+        setupTasks[provider] = Task { [weak self, runInstall, recoverVersion] in
             let state: SetupState
             do {
                 state = .verified(try await runInstall(provider, budget) { [weak self] phase in
                     self?.setup[provider] = .installing(phase, budget)
                 })
             }
-            catch AntigravityQuotaService.QuotaError.timedOut { state = .timedOut }
+            catch AntigravityQuotaService.QuotaError.timedOut {
+                self?.setup[provider] = .checkingAfterTimeout
+                state = await recoverVersion(provider, claudePath).map(SetupState.verified) ?? .timedOut
+            }
             catch ModexProviderSetup.Failure.verification { state = .verificationFailed }
             catch { state = .installFailed }
             guard let self, !Task.isCancelled else { return }
@@ -89,17 +101,25 @@ final class ModexDashboardProviderState: ObservableObject {
     }
 
     func openSignIn(_ provider: ModexProviderSetup) {
-        guard setupTasks[provider] == nil, let executable = executable(for: provider) else { return }
-        setup[provider] = .openingTerminal
-        setupTasks[provider] = Task { [weak self] in
-            let state: SetupState
+        guard setupTasks[provider] == nil, signInTasks[provider] == nil, let executable = executable(for: provider) else { return }
+        signInHandoff[provider] = .opening
+        signInTasks[provider] = Task { [weak self] in
             do {
-                try await provider.openSignIn(executable: executable)
-                state = .signInOpened
-            } catch { state = .terminalFailed }
-            guard let self, !Task.isCancelled else { return }
-            setupTasks[provider] = nil
-            setup[provider] = state
+                let session = try await provider.openSignIn(executable: executable)
+                self?.signInHandoff[provider] = .active
+                while session.isActive {
+                    try await Task.sleep(for: .seconds(1))
+                }
+                guard let self, !Task.isCancelled else { return }
+                signInHandoff[provider] = .ended
+                signInTasks[provider] = nil
+                if provider == .antigravity { checkGoogleQuota() }
+                else { checkClaudeSignIn() }
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                signInHandoff[provider] = .failed
+                signInTasks[provider] = nil
+            }
         }
     }
 

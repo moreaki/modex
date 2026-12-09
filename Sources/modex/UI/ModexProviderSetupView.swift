@@ -12,6 +12,7 @@ struct ModexProviderSetupView: View {
     private var status: ModexDashboardProviderState.SetupState? { state.setup[provider] }
     private var installed: Bool { state.executable(for: provider) != nil }
     private var checking: Bool { provider == .antigravity ? state.checkingGoogle : state.checkingClaude }
+    private var handoff: ModexDashboardProviderState.SignInHandoff? { state.signInHandoff[provider] }
     private var connected: Bool {
         switch provider {
         case .antigravity: state.googleQuota?.buckets.isEmpty == false && state.googleQuotaErrorKey == nil
@@ -22,9 +23,9 @@ struct ModexProviderSetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                if status?.busy == true || checking { ProgressView().controlSize(.small) }
-                if installed {
-                    if !connected {
+                if status?.busy == true || checking || handoff == .opening { ProgressView().controlSize(.small) }
+                if installed && status?.busy != true {
+                    if !connected && handoff != .opening && handoff != .active {
                         Button { state.openSignIn(provider) } label: {
                             Label(ModexStrings.text("providers.setup.signIn"), systemImage: "arrow.up.right.square")
                         }
@@ -47,16 +48,31 @@ struct ModexProviderSetupView: View {
                 }
             }
             .controlSize(.small)
-            .disabled(status == .openingTerminal || (state.installProvider != provider && state.setup.values.contains(where: \.isInstalling)))
+            .disabled(state.installProvider != provider && state.setup.values.contains(where: \.busy))
             if showMessage, let message {
                 Text(message).font(.caption).foregroundStyle(palette.secondaryText)
             }
-            if provider == .claude && installed {
-                Text(claudeSignInLabel).font(.caption).foregroundStyle(palette.secondaryText)
+            if installed && status?.busy != true {
+                Text(connectionLabel).font(.caption).foregroundStyle(palette.secondaryText)
             }
-            if !installed || status == .terminalFailed || status == .verificationFailed {
+            if !installed || handoff == .failed || status == .verificationFailed {
                 Link(ModexStrings.text("providers.setup.guide"), destination: provider.guide).font(.caption)
             }
+        }
+    }
+
+    private var connectionLabel: String {
+        if connected {
+            return provider == .antigravity ? ModexStrings.text("providers.setup.quotaVerified") : claudeSignInLabel
+        }
+        if checking { return ModexStrings.text("providers.setup.checkingConnection") }
+        switch handoff {
+        case .opening: return ModexStrings.text("providers.setup.openingTerminal")
+        case .active: return ModexStrings.text("providers.setup.signInOpened")
+        case .failed: return ModexStrings.text("providers.setup.terminalFailed")
+        case .ended, nil:
+            if provider == .claude { return claudeSignInLabel }
+            return ModexStrings.text(state.googleQuotaErrorKey ?? "providers.setup.quotaNotVerified")
         }
     }
 
@@ -79,10 +95,8 @@ struct ModexProviderSetupView: View {
         case .verified(let version): ModexStrings.format("providers.setup.installed", version)
         case .installFailed: ModexStrings.text("providers.setup.installFailed")
         case .verificationFailed: ModexStrings.text("providers.setup.verificationFailed")
-        case .openingTerminal: ModexStrings.text("providers.setup.openingTerminal")
-        case .signInOpened: connected ? nil : ModexStrings.text("providers.setup.signInOpened")
-        case .terminalFailed: ModexStrings.text("providers.setup.terminalFailed")
-        case .timedOut: ModexStrings.text("providers.setup.timedOut")
+        case .checkingAfterTimeout: ModexStrings.text("providers.setup.checkingAfterTimeout")
+        case .timedOut: ModexStrings.text(installed ? "providers.setup.verificationFailed" : "providers.setup.timedOut")
         case .ready: nil
         case nil: !installed && provider == .claude && !claudePath.isEmpty ? ModexStrings.text("providers.setup.customPath") : nil
         }

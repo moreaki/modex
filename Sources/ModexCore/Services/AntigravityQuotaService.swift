@@ -99,8 +99,11 @@ public struct AntigravityQuotaService: Sendable {
         let output = Pipe()
         process.executableURL = executable
         process.arguments = arguments
-        process.environment = environment
-        process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        var childEnvironment = environment ?? ProcessInfo.processInfo.environment
+        if childEnvironment["HOME"]?.isEmpty != false { childEnvironment["HOME"] = home.path }
+        process.environment = childEnvironment
+        process.currentDirectoryURL = home
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
