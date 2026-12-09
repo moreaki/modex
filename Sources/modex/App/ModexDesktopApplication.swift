@@ -9,6 +9,7 @@ struct ModexDesktopApplication: App {
         MenuBarExtra {
             ModexMenuView(
                 model: controller.model,
+                providers: controller.model.dashboardProviders,
                 onRefresh: controller.refresh,
                 onOpenCodexFolder: controller.openCodexFolder,
                 onFlushScanCache: controller.flushScanCache,
@@ -34,7 +35,8 @@ struct ModexDesktopApplication: App {
         Window(ModexStrings.text("detail.title"), id: ModexWindowID.threadDetail) {
             ModexThreadDetailWindow(
                 model: controller.model,
-                onRequestAgentInsight: controller.requestAgentInsight
+                onRequestAgentInsight: controller.requestAgentInsight,
+                onSettingsChange: controller.apply
             )
             .background(ModexWindowRegistrationView(target: .threadDetail))
         }

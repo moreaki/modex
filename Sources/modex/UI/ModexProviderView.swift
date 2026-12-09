@@ -19,10 +19,8 @@ struct ModexProviderView: View {
     @State private var selection: Selection = .cli
     @State private var content: Content = .loading
     @State private var refreshID = 0
-    @State private var agyExecutable: URL?
-    @State private var quotaTask: Task<Void, Never>?
-    @State private var accountQuota: AntigravityAccountQuota?
-    @State private var quotaErrorKey: String?
+    @ObservedObject var providerState: ModexDashboardProviderState
+    var claudePath = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -32,13 +30,10 @@ struct ModexProviderView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .onChange(of: selection) { _, newSelection in
+                .onChange(of: selection) { _, _ in
                     content = .loading
-                    if newSelection == .cli { discoverQuotaExecutable() }
-                    else { cancelQuotaCheck() }
                 }
                 Button {
-                    if selection == .cli { discoverQuotaExecutable() }
                     refreshID += 1
                 } label: {
                     Image(systemName: "arrow.clockwise")
@@ -63,10 +58,9 @@ struct ModexProviderView: View {
         .background(palette.background)
         .foregroundStyle(palette.text)
         .task(id: RefreshKey(selection: selection, revision: refreshID)) {
+            if selection == .cli { await providerState.reload(claudePath: claudePath) }
             await load(selection)
         }
-        .onAppear { if selection == .cli { discoverQuotaExecutable() } }
-        .onDisappear(perform: cancelQuotaCheck)
     }
 
     private struct RefreshKey: Equatable {
@@ -79,25 +73,23 @@ struct ModexProviderView: View {
             HStack {
                 Text(ModexStrings.text("providers.quotaHeading")).font(.callout.weight(.semibold))
                 Spacer()
-                if quotaTask != nil { ProgressView().controlSize(.small) }
-                if let agyExecutable {
-                    Button(ModexStrings.text("providers.checkQuota")) {
-                        fetchAccountQuota(using: agyExecutable)
-                    }
-                    .disabled(quotaTask != nil)
+                if providerState.checkingGoogle { ProgressView().controlSize(.small) }
+                if let agyExecutable = providerState.googleExecutable {
+                    Button(ModexStrings.text("providers.checkQuota"), action: providerState.checkGoogleQuota)
+                    .disabled(providerState.checkingGoogle)
                     .help(agyExecutable.path)
                 } else {
                     cliSetupLink("providers.agyInstall")
                 }
             }
-            if agyExecutable == nil {
+            if providerState.googleExecutable == nil {
                 message("providers.agyMissing")
             }
-            if let accountQuota {
+            if let accountQuota = providerState.googleQuota {
                 rows(ModexProviderPresentation.accountQuotaFields(accountQuota))
                 if accountQuota.buckets.isEmpty { message("providers.quotaUnavailable") }
             }
-            if let quotaErrorKey, agyExecutable != nil {
+            if let quotaErrorKey = providerState.googleQuotaErrorKey, providerState.googleExecutable != nil {
                 message(quotaErrorKey)
                 if quotaErrorKey == "providers.agyOld" || quotaErrorKey == "providers.agyCheckFailed" {
                     cliSetupLink("providers.agySetup")
@@ -108,42 +100,6 @@ struct ModexProviderView: View {
 
     private func cliSetupLink(_ key: String) -> some View {
         Link(ModexStrings.text(key), destination: URL(string: "https://antigravity.google/docs/getting-started/?tab=cli")!)
-    }
-
-    private func discoverQuotaExecutable() {
-        let executable = AntigravityQuotaService.discoverExecutable()
-        if executable != agyExecutable {
-            cancelQuotaCheck()
-            accountQuota = nil
-        }
-        agyExecutable = executable
-        quotaErrorKey = nil
-    }
-
-    private func cancelQuotaCheck() {
-        quotaTask?.cancel()
-        quotaTask = nil
-    }
-
-    private func fetchAccountQuota(using executable: URL) {
-        guard quotaTask == nil else { return }
-        quotaErrorKey = nil
-        quotaTask = Task {
-            let service = AntigravityQuotaService(executableURL: executable)
-            do {
-                let snapshot = try await service.fetch()
-                guard !Task.isCancelled else { return }
-                quotaTask = nil
-                accountQuota = snapshot
-            } catch {
-                guard !Task.isCancelled else { return }
-                quotaTask = nil
-                if error as? AntigravityQuotaService.QuotaError == .executableUnavailable {
-                    discoverQuotaExecutable()
-                }
-                quotaErrorKey = ModexProviderPresentation.antigravityQuotaErrorKey(error)
-            }
-        }
     }
 
     @ViewBuilder
@@ -269,5 +225,5 @@ struct ModexProviderView: View {
 }
 
 #Preview("Provider monitoring") {
-    ModexProviderView().frame(width: 530, height: 460)
+    ModexProviderView(providerState: ModexDashboardProviderState()).frame(width: 530, height: 460)
 }

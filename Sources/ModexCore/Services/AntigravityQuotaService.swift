@@ -87,6 +87,12 @@ public struct AntigravityQuotaService: Sendable {
     }
 
     private static func run(_ executable: URL, arguments: [String], timeout: TimeInterval, maximumBytes: Int) throws -> Data {
+        let (data, status) = try readCLI(executable, arguments: arguments, timeout: timeout, maximumBytes: maximumBytes)
+        guard status == 0 else { throw QuotaError.commandFailed(status) }
+        return data
+    }
+
+    static func readCLI(_ executable: URL, arguments: [String], timeout: TimeInterval, maximumBytes: Int) throws -> (Data, Int32) {
         try Task.checkCancellation()
         let process = Process()
         let output = Pipe()
@@ -138,8 +144,7 @@ public struct AntigravityQuotaService: Sendable {
                 throw QuotaError.invalidResponse
             }
         }
-        guard process.terminationStatus == 0 else { throw QuotaError.commandFailed(process.terminationStatus) }
-        return result
+        return (result, process.terminationStatus)
     }
 
     static func decode(_ output: Data, observedAt: Date) throws -> AntigravityAccountQuota {

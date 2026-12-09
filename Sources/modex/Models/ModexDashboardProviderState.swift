@@ -1,0 +1,125 @@
+import Combine
+import Foundation
+import ModexCore
+
+@MainActor
+final class ModexDashboardProviderState: ObservableObject {
+    @Published private(set) var googleExecutable: URL?
+    @Published private(set) var googleDesktopDetected = false
+    @Published private(set) var googleQuota: AntigravityAccountQuota?
+    @Published private(set) var googleQuotaErrorKey: String?
+    @Published private(set) var checkingGoogle = false
+    @Published private(set) var desktopCount: Int?
+    @Published private(set) var geminiProjectCount: Int?
+    @Published private(set) var claudeExecutable: URL?
+    @Published private(set) var claudeSample: ClaudeCodeMonitor.Observation?
+    @Published private(set) var claudeSignIn: ClaudeCodeMonitor.SignIn?
+    @Published private(set) var claudeSignInFailed = false
+    @Published private(set) var claudeReadFailed = false
+    @Published private(set) var checkingClaude = false
+
+    private var googleTask: Task<Void, Never>?
+    private var claudeTask: Task<Void, Never>?
+    private var claudeSampleCutoff = Date.distantPast
+    private var refreshGeneration = 0
+    private var claudeReadGeneration = 0
+
+    deinit {
+        googleTask?.cancel()
+        claudeTask?.cancel()
+    }
+
+    func reload(claudePath: String) async {
+        refreshGeneration += 1
+        let generation = refreshGeneration
+        let readings = await Task.detached(priority: .utility) {
+            let google = AntigravityQuotaService.discoverExecutable()
+            let claude = ClaudeCodeMonitor.discoverExecutable(configuredPath: claudePath)
+            let desktop = (try? ModexProviderCommand.antigravity.observations(for: .desktop))?.count
+            let gemini = (try? ModexProviderCommand.gemini.snapshots())?.count
+            let installed = ["/Applications/Antigravity.app",
+                             FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications/Antigravity.app").path]
+                .contains(where: FileManager.default.fileExists(atPath:))
+            let cliActivity = (try? ModexProviderCommand.antigravity.observations(for: .cli))?.isEmpty == false
+            return (google, claude, desktop, gemini, installed || cliActivity)
+        }.value
+        guard !Task.isCancelled, generation == refreshGeneration else { return }
+        if let previous = googleExecutable, previous != readings.0 {
+            googleTask?.cancel()
+            googleQuota = nil
+            googleQuotaErrorKey = nil
+            checkingGoogle = false
+        }
+        googleExecutable = readings.0
+        desktopCount = readings.2
+        geminiProjectCount = readings.3
+        googleDesktopDetected = readings.4 || (readings.2 ?? 0) > 0
+        if let previous = claudeExecutable, previous != readings.1 {
+            claudeTask?.cancel()
+            claudeSignIn = nil
+            claudeSignInFailed = false
+            checkingClaude = false
+            claudeSampleCutoff = Date()
+            claudeSample = nil
+        }
+        claudeExecutable = readings.1
+        await reloadClaudeSample()
+    }
+
+    func reloadClaudeSample() async {
+        claudeReadGeneration += 1
+        let generation = claudeReadGeneration
+        let result = await Task.detached(priority: .utility) {
+            Result { try ModexProviderCommand.claude.latest() }
+        }.value
+        guard !Task.isCancelled, generation == claudeReadGeneration else { return }
+        switch result {
+        case .success(let sample):
+            claudeReadFailed = false
+            claudeSample = sample.flatMap { $0.observedAt > claudeSampleCutoff ? $0 : nil }
+        case .failure:
+            claudeReadFailed = true
+        }
+    }
+
+    func checkGoogleQuota() {
+        guard let googleExecutable, !checkingGoogle else { return }
+        checkingGoogle = true
+        googleTask = Task { [weak self] in
+            let result: Result<AntigravityAccountQuota, Error>
+            do { result = .success(try await AntigravityQuotaService(executableURL: googleExecutable).fetch()) }
+            catch { result = .failure(error) }
+            guard let self, !Task.isCancelled else { return }
+            checkingGoogle = false
+            switch result {
+            case .success(let snapshot):
+                googleQuota = snapshot
+                googleQuotaErrorKey = nil
+            case .failure(let error):
+                googleQuotaErrorKey = ModexProviderPresentation.antigravityQuotaErrorKey(error)
+            }
+        }
+    }
+
+    func checkClaudeSignIn() {
+        guard let claudeExecutable, !checkingClaude else { return }
+        checkingClaude = true
+        claudeTask = Task { [weak self] in
+            let result: ClaudeCodeMonitor.SignIn?
+            do { result = try await ClaudeCodeMonitor.checkSignIn(executable: claudeExecutable) }
+            catch { result = nil }
+            guard let self, !Task.isCancelled else { return }
+            if result?.loggedIn == false || (claudeSignIn != nil && result != nil && claudeSignIn != result) {
+                claudeSampleCutoff = Date()
+                claudeSample = nil
+            }
+            claudeSignIn = result
+            claudeSignInFailed = result == nil || result?.loggedIn == false
+            checkingClaude = false
+        }
+    }
+
+    func googleIsStale(at date: Date) -> Bool {
+        googleQuota.map { date.timeIntervalSince($0.observedAt) >= 15 * 60 } ?? false
+    }
+}

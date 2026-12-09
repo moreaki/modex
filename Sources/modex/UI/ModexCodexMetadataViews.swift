@@ -4,6 +4,7 @@ import SwiftUI
 struct CodexAccountMetadataView: View {
     let metadata: CodexMetadataSnapshot
     var isRefreshing = false
+    var compact = false
     @State private var showingDetails = false
     @Environment(\.modexPalette) private var palette
 
@@ -15,7 +16,11 @@ struct CodexAccountMetadataView: View {
                 Text(availability)
                 Spacer()
                 if let balance = metadata.limits?.generalBucket?.credits?.balance {
-                    Text(ModexStrings.format("account.credits", balance))
+                    let value = Double(balance)
+                    let display = if compact, let value, value.isFinite {
+                        ModexStrings.decimal(value, maximumFractionDigits: 2)
+                    } else { balance }
+                    Text(ModexStrings.format("account.credits", display))
                 }
                 if let count = metadata.limits?.rateLimitResetCredits?.availableCount {
                     Text(ModexStrings.format("account.resetCredits", count))

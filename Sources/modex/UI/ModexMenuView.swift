@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ModexMenuView: View {
     @ObservedObject var model: ModexMenuModel
+    @ObservedObject var providers: ModexDashboardProviderState
     let onRefresh: () -> Void
     let onOpenCodexFolder: () -> Void
     let onFlushScanCache: () -> Void
@@ -16,30 +17,53 @@ struct ModexMenuView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openWindow) private var openWindow
     @State private var showingInstrumentation = false
-    @State private var showingConfiguration = false
     @State private var showingIntelligenceConfiguration = false
     @State private var showingProviders = false
+    @State private var provider = ModexDashboardProvider.codex
+    @State private var configurationDestination: ConfigurationDestination?
+    @State private var providerRefresh = 0
     @State private var footerHint: String?
+
+    private enum ConfigurationDestination: String, Identifiable {
+        case general, codex, google, claude
+
+        var id: Self { self }
+
+        init(provider: ModexDashboardProvider) {
+            switch provider {
+            case .codex: self = .codex
+            case .google: self = .google
+            case .claude: self = .claude
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 14) {
             dashboardHeader
-            dashboardContent
-            DashboardTopThreadsPanel(
-                sessions: dashboardSessions,
-                thresholds: model.settings.contextThresholds,
-                sessionDetailHoverDelayMilliseconds: model.settings.sessionDetailHoverDelayMilliseconds
-            )
+            ModexDashboardOverview(model: model, providers: providers, selection: $provider) {
+                configurationDestination = ConfigurationDestination(provider: $0)
+            }
+            Divider()
             footer
         }
-        .padding(.top, 24)
-        .padding(.horizontal, 24)
-        .padding(.bottom, 20)
-        .frame(width: 860, height: 820)
+        .padding(16)
+        .frame(width: 530, height: 345)
         .background(palette.background)
         .foregroundStyle(palette.text)
         .environment(\.modexPalette, palette)
         .environment(\.colorScheme, effectiveColorScheme)
+        .task(id: "\(model.settings.claudeExecutablePath)\n\(providerRefresh)") {
+            await model.dashboardProviders.reload(claudePath: model.settings.claudeExecutablePath)
+        }
+        .task(id: provider) {
+            guard provider == .claude else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(15)) }
+                catch { return }
+                await providers.reloadClaudeSample()
+            }
+        }
     }
 
     private var palette: ModexPalette {
@@ -52,131 +76,67 @@ struct ModexMenuView: View {
 
     private var dashboardHeader: some View {
         HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Text(ModexStrings.text("dashboard.title"))
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(palette.text)
-                    ModexVersionLabel()
-                }
-                Text(summaryText)
-                    .font(.system(size: 11, weight: .regular, design: .monospaced))
-                    .foregroundStyle(palette.secondaryText)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(ModexStrings.text("dashboard.title"))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(palette.text)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                ModexVersionLabel()
             }
 
             Spacer(minLength: 18)
 
-            Text(statusText)
-                .font(.system(size: 11, weight: .regular))
-                .foregroundStyle(palette.secondaryText)
-                .lineLimit(1)
-                .help(ModexStrings.text("overview.readStatusHelp"))
-
-            Button {
-                showingIntelligenceConfiguration = true
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: intelligenceStatusIcon)
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(ModexStrings.format("dashboard.intelligenceConnection", intelligenceStatusTitle))
+            if provider == .codex {
+                Button {
+                    showingIntelligenceConfiguration = true
+                } label: {
+                    Label(ModexStrings.format("dashboard.intelligenceConnection", intelligenceStatusTitle),
+                          systemImage: intelligenceStatusIcon)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(intelligenceStatusColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
+                        .padding(.horizontal, 8)
+                        .frame(width: 148, height: 30)
+                        .background(palette.surfaceHighlight, in: RoundedRectangle(cornerRadius: 6))
                 }
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(intelligenceStatusColor)
-                .padding(.horizontal, 9)
-                .frame(width: 164, height: 30)
-                .background(intelligenceStatusColor.opacity(0.09))
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(intelligenceStatusColor.opacity(0.2), lineWidth: 0.7)
+                .buttonStyle(.plain)
+                .help(intelligenceStatusDetail)
+                .accessibilityHint(Text(intelligenceStatusDetail))
+                .popover(isPresented: $showingIntelligenceConfiguration, arrowEdge: .top) {
+                    configurationView(initialSection: 3)
                 }
-            }
-            .buttonStyle(.plain)
-            .help(intelligenceStatusDetail)
-            .accessibilityHint(Text(intelligenceStatusDetail))
-            .popover(isPresented: $showingIntelligenceConfiguration, arrowEdge: .top) {
-                configurationView(initialSection: 3)
             }
 
             Button {
-                openThreadDetail()
+                openThreadDetail(provider)
             } label: {
                 Label(ModexStrings.text("dashboard.openDetail"), systemImage: "rectangle.grid.1x2")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(effectiveColorScheme == .light ? Color.white : Color.black)
                     .padding(.horizontal, 12)
                     .frame(height: 30)
-                    .background(palette.accent)
+                    .background(model.settings.dashboardStyle == .colorful
+                        ? palette.accent : palette.text)
+                    .opacity(detailEnabled ? 1 : 0.45)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
+            .disabled(!detailEnabled)
         }
     }
 
-    private var dashboardContent: some View {
-        VStack(spacing: 12) {
-            DashboardMetricGrid(summary: model.summary)
-            if let latestRateLimits = model.summary?.latestRateLimits {
-                CodexRateLimitOverview(rateLimits: latestRateLimits)
-            }
-            CodexAccountMetadataView(metadata: model.codexMetadata, isRefreshing: model.isRefreshing)
-        }
+    private var detailEnabled: Bool {
+        provider != .claude || providers.claudeSample != nil
     }
 
-    fileprivate var sessionTable: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(OverviewColumn.allCases) { column in
-                    ColumnHeader(column: column)
-                        .frame(width: column.width, alignment: column.alignment)
-                }
-            }
-            .frame(height: 32)
-            .overlay(alignment: .bottom) {
-                Rectangle()
-                    .fill(palette.surface)
-                    .frame(height: 1)
-            }
-
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(sessionGroups) { group in
-                        ProjectGroupSection(group: group) {
-                            ForEach(group.families) { family in
-                                ThreadFamilySection(
-                                    family: family,
-                                    history: model.history,
-                                    thresholds: model.settings.contextThresholds,
-                                    sessionDetailHoverDelayMilliseconds: model.settings.sessionDetailHoverDelayMilliseconds
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            .scrollIndicators(.visible)
-        }
-        .background(palette.sidebar.opacity(0.72))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
-    private var sessionGroups: [SessionGroup] {
-        groupedSessions(model.summary?.sessions ?? [])
-    }
-
-    private func openThreadDetail() {
+    private func openThreadDetail(_ provider: ModexDashboardProvider) {
+        model.requestedDetailProvider = provider
+        model.detailRequestID = UUID()
         ModexWindowPresenter.presentThreadDetail {
             openWindow(id: ModexWindowID.threadDetail)
         }
-    }
-
-    private var dashboardSessions: [IndexedSession] {
-        (model.summary?.topLevelThreads ?? [])
-            .enumerated()
-            .map { IndexedSession(index: $0.offset, session: $0.element) }
     }
 
     private var footer: some View {
@@ -185,7 +145,7 @@ struct ModexMenuView: View {
                 symbol: "arrow.clockwise",
                 label: ModexStrings.text("overview.refresh"),
                 onHoverLabel: setFooterHint,
-                action: onRefresh
+                action: refreshDashboard
             )
 
             IconButton(
@@ -205,10 +165,26 @@ struct ModexMenuView: View {
                 label: ModexStrings.text("overview.configuration"),
                 onHoverLabel: setFooterHint
             ) {
-                showingConfiguration.toggle()
+                configurationDestination = .general
             }
-            .popover(isPresented: $showingConfiguration, arrowEdge: .bottom) {
-                configurationView(initialSection: 0)
+            .popover(item: $configurationDestination, arrowEdge: .bottom) { destination in
+                switch destination {
+                case .general:
+                    configurationView(initialSection: 0)
+                case .codex:
+                    configurationView(initialSection: 3)
+                case .google:
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(ModexStrings.text("dashboard.provider.googleSettings"))
+                            .font(.headline).padding([.top, .horizontal], 20)
+                        ModexProviderView(providerState: providers, claudePath: model.settings.claudeExecutablePath)
+                    }
+                    .background(palette.background)
+                    .frame(width: 510, height: 450)
+                case .claude:
+                    ModexClaudeProviderView(providers: model.dashboardProviders, settings: settingsBinding)
+                        .frame(width: 510, height: 390)
+                }
             }
 
             IconButton(
@@ -219,16 +195,8 @@ struct ModexMenuView: View {
                 showingProviders.toggle()
             }
             .popover(isPresented: $showingProviders, arrowEdge: .bottom) {
-                ModexProviderView()
+                ModexProviderView(providerState: model.dashboardProviders, claudePath: model.settings.claudeExecutablePath)
                     .frame(width: 510, height: 450)
-            }
-
-            IconButton(
-                symbol: "rectangle.grid.1x2",
-                label: ModexStrings.text("dashboard.openDetail"),
-                onHoverLabel: setFooterHint
-            ) {
-                openThreadDetail()
             }
 
             Text(footerHint ?? "")
@@ -254,12 +222,18 @@ struct ModexMenuView: View {
         footerHint = label
     }
 
+    private func refreshDashboard() {
+        onRefresh()
+        providerRefresh += 1
+    }
+
+    private var settingsBinding: Binding<ModexAppSettings> {
+        Binding(get: { model.settings }, set: { onSettingsChange($0) })
+    }
+
     private func configurationView(initialSection: Int) -> some View {
         ConfigurationView(
-            settings: Binding(
-                get: { model.settings },
-                set: { onSettingsChange($0) }
-            ),
+            settings: settingsBinding,
             intelligenceConnectionState: model.intelligenceConnectionState,
             intelligenceExecutables: model.intelligenceExecutables,
             isDiscoveringIntelligenceExecutables: model.isDiscoveringIntelligenceExecutables,
@@ -339,54 +313,13 @@ struct ModexMenuView: View {
         }
     }
 
-    private var summaryText: String {
-        guard let summary = model.summary else {
-            if model.settings.currentCodexAccountOnly {
-                return ModexStrings.text(model.isRefreshing ? "historyScope.checking" : "historyScope.unavailable")
-            }
-            return ModexStrings.text("overview.noMetrics")
-        }
-
-        var parts = [
-            ModexStrings.text(summary.localHistoryScope.localizationKey),
-            localizedThreadCount(summary.topLevelThreadCount),
-            ModexStrings.format("overview.tokens", compact(summary.totalTokens)),
-            ModexStrings.format("overview.compactions", summary.compactionEvents),
-        ]
-        if summary.subagentCount > 0 {
-            parts.insert(localizedAgentCount(summary.subagentCount), at: 2)
-        }
-        if let metrics = summary.scanMetrics {
-            parts.append(ModexStrings.format("overview.scanDuration", formatDuration(metrics.durationSeconds)))
-        }
-        return parts.joined(separator: "  ")
-    }
-
-    private var statusText: String {
-        if model.isRefreshing {
-            if let metrics = model.latestMetrics,
-               metrics.filesParsed < metrics.filesSelected
-            {
-                return ModexStrings.format(
-                    "overview.scanningProgress",
-                    metrics.filesParsed,
-                    metrics.filesSelected
-                )
-            }
-            let lastReadStatus = model.lastReadStatus
-            return lastReadStatus.isEmpty
-                ? ModexStrings.text("overview.refreshing")
-                : ModexStrings.format("overview.refreshingWithStatus", lastReadStatus)
-        }
-
-        return model.lastReadStatus
-    }
 
 }
 
 struct ModexThreadDetailWindow: View {
     @ObservedObject var model: ModexMenuModel
     let onRequestAgentInsight: (ModexInsight) -> Void
+    let onSettingsChange: (ModexAppSettings) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedTab: ThreadDetailTab = .overview
@@ -399,7 +332,7 @@ struct ModexThreadDetailWindow: View {
     var body: some View {
         VStack(spacing: 0) {
             detailHeader
-            if selectedTab != .providers && !isWaitingForScopedHistory {
+            if selectedTab != .providers && selectedTab != .claude && !isWaitingForScopedHistory {
                 scopeBar
                 filterBar
             }
@@ -415,6 +348,13 @@ struct ModexThreadDetailWindow: View {
         .environment(\.colorScheme, effectiveColorScheme)
         .onChange(of: selectedScope) { _, _ in
             selectedProject = .all
+        }
+        .onChange(of: model.detailRequestID, initial: true) { _, _ in
+            selectedTab = switch model.requestedDetailProvider {
+            case .codex: .overview
+            case .google: .providers
+            case .claude: .claude
+            }
         }
     }
 
@@ -651,7 +591,7 @@ struct ModexThreadDetailWindow: View {
 
     @ViewBuilder
     private var selectedTabContent: some View {
-        if isWaitingForScopedHistory && selectedTab != .providers {
+        if isWaitingForScopedHistory && selectedTab != .providers && selectedTab != .claude {
             if selectedTab == .tokens {
                 CodexAccountUsageView(metadata: model.codexMetadata)
             }
@@ -703,7 +643,10 @@ struct ModexThreadDetailWindow: View {
                 onRequestAgentInsight: onRequestAgentInsight
             )
         case .providers:
-            ModexProviderView()
+            ModexProviderView(providerState: model.dashboardProviders, claudePath: model.settings.claudeExecutablePath)
+        case .claude:
+            ModexClaudeProviderView(providers: model.dashboardProviders,
+                                    settings: Binding(get: { model.settings }, set: { onSettingsChange($0) }))
         }
     }
 
@@ -888,6 +831,7 @@ private enum ThreadDetailTab: String, CaseIterable, Identifiable {
     case activity
     case insights
     case providers
+    case claude
 
     var id: String { rawValue }
 
@@ -905,6 +849,8 @@ private enum ThreadDetailTab: String, CaseIterable, Identifiable {
             return ModexStrings.text("detail.insights")
         case .providers:
             return ModexStrings.text("providers.title")
+        case .claude:
+            return ModexDashboardProvider.claude.title
         }
     }
 
@@ -922,6 +868,8 @@ private enum ThreadDetailTab: String, CaseIterable, Identifiable {
             return "sparkles"
         case .providers:
             return "point.3.connected.trianglepath.dotted"
+        case .claude:
+            return "terminal"
         }
     }
 }
@@ -1537,214 +1485,6 @@ private struct InsightRowView: View {
     }
 }
 
-private struct CodexRateLimitOverview: View {
-    let rateLimits: CodexRateLimits
-    @Environment(\.modexPalette) private var palette
-
-    var body: some View {
-        VStack(spacing: 6) {
-            if let primary = rateLimits.primary {
-                CodexRateLimitRow(
-                    label: ModexAccountPresentation.windowTitle(primary.windowMinutes),
-                    window: primary,
-                    detail: rateLimits.limitName ?? rateLimits.limitID
-                )
-            }
-            if let secondary = rateLimits.secondary {
-                CodexRateLimitRow(
-                    label: ModexAccountPresentation.windowTitle(secondary.windowMinutes),
-                    window: secondary,
-                    detail: rateLimits.limitName ?? rateLimits.limitID
-                )
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(palette.sidebar.opacity(0.42))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
-private struct DashboardMetricGrid: View {
-    let summary: ModexSummary?
-    @Environment(\.modexPalette) private var palette
-
-    var body: some View {
-        LazyVGrid(
-            columns: [
-                GridItem(.flexible(), spacing: 12),
-                GridItem(.flexible(), spacing: 12),
-                GridItem(.flexible(), spacing: 12),
-                GridItem(.flexible(), spacing: 12),
-            ],
-            spacing: 12
-        ) {
-            DashboardMetricTile(
-                symbol: "rectangle.stack",
-                title: ModexStrings.text("dashboard.threads"),
-                value: summary.map { "\($0.topLevelThreadCount)" } ?? "0",
-                detail: ModexStrings.text("dashboard.scanned")
-            )
-            DashboardMetricTile(
-                symbol: "calendar.badge.clock",
-                title: ModexStrings.text("dashboard.weeklyQuota"),
-                value: weeklyQuotaValue,
-                detail: weeklyQuotaDetail
-            )
-            DashboardMetricTile(
-                symbol: "sum",
-                title: ModexStrings.text("column.total.title"),
-                value: summary.map { compact($0.totalTokens) } ?? "0",
-                detail: exactTotalText
-            )
-            DashboardMetricTile(
-                symbol: "xmark.octagon",
-                title: ModexStrings.text("dashboard.failures"),
-                value: "\(failedCommands)",
-                detail: ModexStrings.text("dashboard.commandExits")
-            )
-        }
-    }
-
-    private var sessions: [SessionSnapshot] {
-        summary?.sessions ?? []
-    }
-
-    private var weeklyQuota: CodexRateLimitWindow? {
-        summary?.latestRateLimits?.sevenDayWindow
-    }
-
-    private var weeklyQuotaValue: String {
-        guard let weeklyQuota else {
-            return ModexStrings.text("overview.contextUnavailable")
-        }
-        return ModexStrings.format("overview.limitLeft", Int(weeklyQuota.leftPercent.rounded()))
-    }
-
-    private var weeklyQuotaDetail: String {
-        guard let resetsAt = weeklyQuota?.resetsAt else {
-            return ModexStrings.text("dashboard.weeklyQuotaAccount")
-        }
-        return ModexStrings.format("dashboard.weeklyQuotaReset", compactResetText(for: resetsAt))
-    }
-
-    private var failedCommands: Int {
-        sessions.reduce(0) { $0 + $1.failedCommandEvents }
-    }
-
-    private var exactTotalText: String {
-        guard let totalTokens = summary?.totalTokens, totalTokens > 0 else {
-            return ModexStrings.text("overview.noMetrics")
-        }
-        return totalTokens.formatted()
-    }
-}
-
-private struct DashboardMetricTile: View {
-    let symbol: String
-    let title: String
-    let value: String
-    let detail: String
-
-    @Environment(\.modexPalette) private var palette
-
-    var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(palette.accent)
-                .frame(width: 24, height: 24)
-                .background(palette.accent.opacity(0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value)
-                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(palette.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                Text(title)
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(palette.secondaryText)
-                    .lineLimit(1)
-                Text(detail)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(palette.mutedText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .frame(height: 60)
-        .background(palette.sidebar.opacity(0.68))
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .stroke(palette.surface.opacity(0.45), lineWidth: 0.7)
-        }
-    }
-}
-
-private struct DashboardTopThreadsPanel: View {
-    let sessions: [IndexedSession]
-    let thresholds: ModexContextThresholds
-    let sessionDetailHoverDelayMilliseconds: Int
-
-    @Environment(\.modexPalette) private var palette
-    @State private var selectedScope: CodexThreadScope = .project
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Text(ModexStrings.text("dashboard.topThreads"))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(palette.secondaryText)
-                ThreadScopeTabs(selection: $selectedScope, usesThreadTitles: true)
-                Spacer()
-                Text(ModexStrings.text("dashboard.rankHint"))
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(palette.mutedText)
-            }
-
-            VStack(spacing: 0) {
-                if visibleSessions.isEmpty {
-                    Text(ModexStrings.text("overview.noMetrics"))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.mutedText)
-                        .frame(maxWidth: .infinity, minHeight: 70)
-                } else {
-                    ForEach(visibleSessions) { indexedSession in
-                        DashboardThreadRow(
-                            session: indexedSession.session,
-                            index: indexedSession.index,
-                            thresholds: thresholds,
-                            sessionDetailHoverDelayMilliseconds: sessionDetailHoverDelayMilliseconds
-                        )
-                    }
-                }
-            }
-            .background(palette.sidebar.opacity(0.64))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(palette.surface.opacity(0.45), lineWidth: 0.7)
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    private var visibleSessions: [IndexedSession] {
-        Array(
-            sessions
-                .filter { CodexThreadScope.resolve(for: $0.session) == selectedScope }
-                .prefix(ModexMonitorConfiguration.initialDisplayCount)
-        )
-    }
-}
-
 private struct ThreadScopeTabs: View {
     @Binding var selection: CodexThreadScope
     let usesThreadTitles: Bool
@@ -1790,216 +1530,6 @@ private struct ThreadScopeTabs: View {
         case .task:
             return "list.bullet"
         }
-    }
-}
-
-private struct DashboardThreadRow: View {
-    let session: SessionSnapshot
-    let index: Int
-    let thresholds: ModexContextThresholds
-    let sessionDetailHoverDelayMilliseconds: Int
-
-    @Environment(\.modexPalette) private var palette
-    @State private var showingActivityDetails = false
-    @State private var isActivityHovered = false
-
-    var body: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(sessionTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.text)
-                    .lineLimit(1)
-                HStack(spacing: 5) {
-                    CodexRuntimeLabel(session: session)
-                    Text(subtitle)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(palette.mutedText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .sessionDetailTip(sessionTooltip, delayMilliseconds: sessionDetailHoverDelayMilliseconds)
-
-            ContextMeter(
-                percent: session.contextUsagePercent,
-                thresholds: thresholds,
-                accessibilityLabel: contextStatusText
-            )
-            .frame(width: 106, alignment: .trailing)
-
-            dashboardValue(compact(session.totalTokens), label: ModexStrings.text("column.total.title"))
-                .frame(width: 82, alignment: .trailing)
-            dashboardValue(cachedText, label: ModexStrings.text("dashboard.cachedInput"))
-                .frame(width: 78, alignment: .trailing)
-            activityButton
-                .frame(width: 96, alignment: .trailing)
-            UpdatedCell(updatedAt: session.updatedAt)
-                .frame(width: 76, alignment: .trailing)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 58)
-        .background(index.isMultiple(of: 2) ? Color.white.opacity(0.035) : Color.clear)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(palette.surface.opacity(0.26))
-                .frame(height: 1)
-        }
-    }
-
-    private func dashboardValue(_ value: String, label: String) -> some View {
-        VStack(alignment: .trailing, spacing: 2) {
-            Text(value)
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(palette.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.76)
-            Text(label)
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(palette.mutedText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-        }
-    }
-
-    private var activityButton: some View {
-        Button {
-            showingActivityDetails.toggle()
-        } label: {
-            dashboardValue(activityText, label: activityLabel)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(isActivityHovered ? palette.surfaceHighlight.opacity(0.72) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.12)) {
-                isActivityHovered = hovering
-            }
-        }
-        .accessibilityLabel(Text("\(activityLabel): \(activityText)"))
-        .accessibilityHint(Text(ModexStrings.text("dashboard.activityDrilldownHelp")))
-        .popover(isPresented: $showingActivityDetails, arrowEdge: .trailing) {
-            DashboardActivityDrilldown(session: session)
-        }
-    }
-
-    private var sessionTitle: String {
-        if let threadName = session.threadName, threadName.isEmpty == false {
-            return threadName
-        }
-        return projectTitle(for: session)
-    }
-
-    private var subtitle: String {
-        [
-            session.agentNickname,
-            projectTitle(for: session),
-            session.model,
-            session.reasoningEffort,
-            session.serviceTier.map { _ in speedText(for: session) },
-        ]
-        .compactMap { value in
-            guard let value, value.isEmpty == false else {
-                return nil
-            }
-            return value
-        }
-        .joined(separator: " · ")
-    }
-
-    private var cachedText: String {
-        percentText(session.cachedInputPercent)
-    }
-
-    private var activityText: String {
-        if session.failedCommandEvents > 0 {
-            return ModexStrings.format("dashboard.failedShort", session.failedCommandEvents)
-        }
-        if session.changedFileEvents > 0 {
-            return ModexStrings.format("dashboard.filesShort", session.changedFileEvents)
-        }
-        if session.commandEvents > 0 {
-            return ModexStrings.format("dashboard.commandsShort", session.commandEvents)
-        }
-        if session.toolCallEvents > 0 {
-            return ModexStrings.format("dashboard.toolsShort", session.toolCallEvents)
-        }
-        return ModexStrings.text("dashboard.none")
-    }
-
-    private var activityLabel: String {
-        if session.failedCommandEvents > 0 {
-            return ModexStrings.text("dashboard.failures")
-        }
-        if session.changedFileEvents > 0 {
-            return ModexStrings.text("dashboard.filesChanged")
-        }
-        if session.commandEvents > 0 {
-            return ModexStrings.text("detail.commands")
-        }
-        if session.toolCallEvents > 0 {
-            return ModexStrings.text("detail.toolCalls")
-        }
-        return ModexStrings.text("dashboard.activity")
-    }
-
-    private var sessionTooltip: String {
-        var rows = codexMetadataDetails(for: session)
-        if let threadName = session.threadName, threadName.isEmpty == false {
-            rows.append(ModexStrings.format("overview.threadLabel", threadName))
-        }
-        if let workingDirectory = session.workingDirectory, !workingDirectory.isEmpty {
-            rows.append(ModexStrings.format("overview.projectLabel", workingDirectory))
-        }
-        if let sessionID = session.sessionID {
-            rows.append(ModexStrings.format("overview.sessionTooltipLabel", sessionID))
-        }
-        if let agent = session.agentNickname ?? session.agentPath, agent.isEmpty == false {
-            rows.append(ModexStrings.format("overview.agentLabel", agent))
-        }
-        if let agentRole = session.agentRole, agentRole.isEmpty == false {
-            rows.append(ModexStrings.format("overview.agentRoleLabel", agentRole))
-        }
-        if let collaborationMode = session.collaborationMode, collaborationMode.isEmpty == false {
-            rows.append(ModexStrings.format("overview.collaborationLabel", collaborationMode))
-        }
-        if let personality = session.personality, personality.isEmpty == false {
-            rows.append(ModexStrings.format("overview.personalityLabel", personality))
-        }
-        if let source = session.source, source.isEmpty == false {
-            rows.append(ModexStrings.format("overview.sourceLabel", sourceText(source)))
-        }
-        rows.append(ModexStrings.format("overview.modelLabel", modeValue(session.model)))
-        rows.append(ModexStrings.format("overview.reasoningLabel", modeValue(session.reasoningEffort)))
-        rows.append(ModexStrings.format("overview.speedLabel", speedText(for: session)))
-        rows.append(contextStatusText)
-        rows.append(ModexStrings.format("dashboard.cachedInputDetail", cachedText))
-        rows.append(ModexStrings.format("dashboard.turnsDetail", session.completedTurns))
-        rows.append(ModexStrings.format("dashboard.commandsDetail", session.commandEvents, session.failedCommandEvents))
-        rows.append(ModexStrings.format("dashboard.filesDetail", session.changedFileEvents))
-        rows.append(ModexStrings.format("overview.fileLabel", session.fileURL.path))
-        return rows.joined(separator: "\n")
-    }
-
-    private var contextStatusText: String {
-        guard let percent = session.contextUsagePercent,
-              let usedTokens = session.contextUsedTokens,
-              let contextWindow = session.contextWindow
-        else {
-            return ModexStrings.text("app.unknownContext")
-        }
-
-        return ModexStrings.format(
-            "overview.contextUsageDetail",
-            Int(percent.rounded()),
-            usedTokens.formatted(),
-            contextWindow.formatted()
-        )
     }
 }
 
@@ -2378,98 +1908,6 @@ private struct DashboardFailureGroupRow: View {
             \.modexPalette,
             ModexTheme.palette(for: .system, colorScheme: .light)
         )
-}
-
-private struct CodexRateLimitRow: View {
-    let label: String
-    let window: CodexRateLimitWindow
-    let detail: String?
-    @Environment(\.modexPalette) private var palette
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(label)
-                .font(.system(size: 13, weight: .regular, design: .monospaced))
-                .foregroundStyle(palette.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .frame(width: 132, alignment: .leading)
-
-            CodexRateLimitBar(percentLeft: window.leftPercent)
-                .frame(height: 14)
-
-            Text(statusText)
-                .font(.system(size: 13, weight: .regular, design: .monospaced))
-                .foregroundStyle(palette.text)
-                .frame(width: 210, alignment: .leading)
-                .lineLimit(1)
-        }
-        .accessibilityLabel(Text("\(label) \(statusText)"))
-        .help(detail ?? "\(label) \(statusText)")
-    }
-
-    private var statusText: String {
-        let percent = Int(window.leftPercent.rounded())
-        if let resetsAt = window.resetsAt {
-            return ModexStrings.format(
-                "overview.limitLeftResetCompact",
-                percent,
-                compactResetText(for: resetsAt)
-            )
-        }
-        return ModexStrings.format("overview.limitLeft", percent)
-    }
-}
-
-private func compactResetText(for date: Date) -> String {
-    if Calendar.autoupdatingCurrent.isDateInToday(date) {
-        return date.formatted(date: .omitted, time: .shortened)
-    }
-    return date.formatted(.dateTime.month(.abbreviated).day())
-}
-
-private struct CodexRateLimitBar: View {
-    let percentLeft: Double?
-    @Environment(\.modexPalette) private var palette
-
-    var body: some View {
-        GeometryReader { proxy in
-            let clampedPercent = min(max(percentLeft ?? 0, 0), 100)
-            let fillWidth = proxy.size.width * clampedPercent / 100
-            ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(palette.surface.opacity(0.48))
-
-                Rectangle()
-                    .fill(palette.text.opacity(percentLeft == nil ? 0.16 : 0.9))
-                    .frame(width: max(percentLeft == nil ? 0 : 2, fillWidth))
-
-                CodexRateLimitRemainderPattern()
-                    .fill(palette.text.opacity(0.55))
-                    .frame(width: max(0, proxy.size.width - fillWidth))
-                    .offset(x: fillWidth)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-    }
-}
-
-private struct CodexRateLimitRemainderPattern: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let step: CGFloat = 5
-        let dotSize: CGFloat = 2.1
-        var x = rect.minX + 1
-        while x < rect.maxX {
-            var y = rect.minY + 1
-            while y < rect.maxY {
-                path.addEllipse(in: CGRect(x: x, y: y, width: dotSize, height: dotSize))
-                y += step
-            }
-            x += step
-        }
-        return path
-    }
 }
 
 private enum OverviewColumn: String, CaseIterable, Identifiable {
@@ -2864,6 +2302,7 @@ private struct SessionRow: View {
     let onToggleAgentGroup: (() -> Void)?
     let isAgentChild: Bool
     @Environment(\.modexPalette) private var palette
+    @State private var showingActivityDetails = false
 
     init(
         session: SessionSnapshot,
@@ -2924,6 +2363,12 @@ private struct SessionRow: View {
         }
         .frame(height: 40)
         .background(index.isMultiple(of: 2) ? Color.white.opacity(0.035) : Color.white.opacity(0.015))
+        .contextMenu {
+            Button(ModexStrings.text("dashboard.activityDetails")) { showingActivityDetails = true }
+        }
+        .popover(isPresented: $showingActivityDetails, arrowEdge: .trailing) {
+            DashboardActivityDrilldown(session: session)
+        }
     }
 
     private var sessionCell: some View {
@@ -4445,6 +3890,19 @@ private struct ConfigurationView: View {
                         get: { settings.colorTheme },
                         set: { settings = updatedSettings(colorTheme: $0) }
                     )
+                )
+                .frame(width: 200)
+            }
+
+            settingsRow(
+                icon: "paintpalette",
+                tint: .green,
+                title: ModexStrings.text("dashboard.style.title"),
+                detail: ModexStrings.text("dashboard.style.help")
+            ) {
+                PaletteSegmentedControl(
+                    options: ModexDashboardStyle.allCases.map { PaletteSegmentedOption(value: $0, title: $0.title) },
+                    selection: $settings.dashboardStyle
                 )
                 .frame(width: 200)
             }

@@ -1,0 +1,379 @@
+import ModexCore
+import SwiftUI
+
+struct ModexDashboardOverview: View {
+    @ObservedObject var model: ModexMenuModel
+    @ObservedObject var providers: ModexDashboardProviderState
+    @Binding var selection: ModexDashboardProvider
+    let onSettings: (ModexDashboardProvider) -> Void
+
+    @Environment(\.modexPalette) private var palette
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { time in
+            VStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    ForEach(ModexDashboardProvider.allCases) { provider in
+                        providerEntry(provider, at: time.date)
+                    }
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ModexDashboardQuotaView(groups: groups(at: time.date), style: model.settings.dashboardStyle,
+                                                emptyKey: emptyKey(at: time.date))
+                            .id(selection)
+                        switch selection {
+                        case .codex: codexSummary
+                        case .google: googleSummary(at: time.date)
+                        case .claude: claudeSummary(at: time.date)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .id(selection)
+            }
+        }
+    }
+
+    private func providerEntry(_ provider: ModexDashboardProvider, at date: Date) -> some View {
+        let selected = provider == selection
+        let local = isLocal(provider)
+        let connection = dataState(provider, at: date)
+        return HStack(spacing: 1) {
+            Button { selection = provider } label: {
+                Text(provider.title)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.leading, 7)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            indicator(provider, local ? .local : .missing)
+            indicator(provider, connection)
+        }
+        .padding(.trailing, 4)
+        .background(selected ? palette.surfaceHighlight : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6).strokeBorder(
+                palette.surface.opacity(selected ? 1 : 0.45), lineWidth: 1
+            )
+            .allowsHitTesting(false)
+        }
+    }
+
+    private enum Indicator {
+        case local, missing, verified, setup, stale, unavailable, failed
+
+        var key: String {
+            switch self {
+            case .local: "detected"
+            case .missing: "missing"
+            case .verified: "verified"
+            case .setup: "setup"
+            case .stale: "stale"
+            case .unavailable: "unavailable"
+            case .failed: "failed"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .local: "terminal"
+            case .missing: "arrow.down.doc"
+            case .verified: "checkmark.seal.fill"
+            case .setup, .stale: "exclamationmark.triangle.fill"
+            case .unavailable: "clock.badge.questionmark"
+            case .failed: "xmark.octagon.fill"
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func indicator(_ provider: ModexDashboardProvider, _ state: Indicator) -> some View {
+        let label = ModexStrings.format("dashboard.provider.status", provider.title,
+                                        ModexStrings.text("dashboard.provider.\(state.key)"))
+        let image = Image(systemName: state.symbol)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(indicatorColor(state))
+            .frame(width: 23, height: 30)
+            .contentShape(Rectangle())
+        if state == .local || state == .verified {
+            image.accessibilityLabel(Text(label)).help(label)
+        } else {
+            Button { onSettings(provider) } label: { image }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(label))
+                .accessibilityHint(Text(ModexStrings.text("overview.configuration")))
+                .help(label)
+        }
+    }
+
+    private func indicatorColor(_ indicator: Indicator) -> Color {
+        switch indicator {
+        case .local, .verified: .green
+        case .setup, .stale: ModexTheme.noticeContextColor
+        case .failed: ModexTheme.criticalContextColor
+        case .missing, .unavailable: palette.mutedText
+        }
+    }
+
+    private func isLocal(_ provider: ModexDashboardProvider) -> Bool {
+        switch provider {
+        case .codex: !model.intelligenceExecutables.isEmpty || (model.summary?.sessionsScanned ?? 0) > 0
+        case .google: providers.googleExecutable != nil || providers.googleDesktopDetected
+        case .claude: providers.claudeExecutable != nil || providers.claudeSample != nil
+        }
+    }
+
+    private func dataState(_ provider: ModexDashboardProvider, at date: Date) -> Indicator {
+        switch provider {
+        case .codex:
+            let limits = model.codexMetadata.limits
+            let hasAccountData = limits.map {
+                $0.planType != nil || $0.ordinaryUsageAllowed != nil || $0.rateLimitResetCredits != nil
+                    || !ModexDashboardQuotaGroup.codex($0, fallback: nil, at: date).isEmpty
+            } ?? false
+            if model.codexMetadata.refreshFailed {
+                if hasAccountData { return .stale }
+                return isLocal(provider) ? .failed : .unavailable
+            }
+            if let observed = model.codexMetadata.limitsObservedAt, hasAccountData {
+                return date.timeIntervalSince(observed) < 120 ? .verified : .stale
+            }
+        case .google:
+            if providers.googleExecutable == nil { return isLocal(provider) ? .setup : .unavailable }
+            if providers.googleQuotaErrorKey != nil { return providers.googleQuota == nil ? .failed : .stale }
+            if providers.googleIsStale(at: date) { return .stale }
+            if !ModexDashboardQuotaGroup.google(providers.googleQuota, at: date).isEmpty { return .verified }
+        case .claude:
+            if providers.claudeSignInFailed || providers.claudeReadFailed { return .failed }
+            if let sample = providers.claudeSample { return sample.isStale(at: date) ? .stale : .verified }
+        }
+        return isLocal(provider) ? .setup : .unavailable
+    }
+
+    private func groups(at date: Date) -> [ModexDashboardQuotaGroup] {
+        switch selection {
+        case .codex: ModexDashboardQuotaGroup.codex(model.codexMetadata.limits, fallback: model.summary?.latestRateLimits, at: date)
+        case .google: ModexDashboardQuotaGroup.google(providers.googleQuota, at: date)
+        case .claude: ModexDashboardQuotaGroup.claude(providers.claudeSample, at: date)
+        }
+    }
+
+    private func emptyKey(at date: Date) -> String {
+        switch selection {
+        case .codex: return "dashboard.provider.noQuota"
+        case .google: return providers.googleQuotaErrorKey
+            ?? (providers.googleQuota == nil ? "dashboard.provider.googleSetup" : "dashboard.provider.noQuota")
+        case .claude:
+            if !isLocal(.claude) { return "dashboard.provider.claudeMissing" }
+            return providers.claudeSample == nil ? "dashboard.provider.claudeWaiting" : "dashboard.provider.noQuota"
+        }
+    }
+
+    private var codexSummary: some View {
+        let summary = model.summary
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                metric("dashboard.threads", summary.map { $0.topLevelThreadCount.formatted() })
+                metric("dashboard.provider.localTokens", summary.map { compact($0.totalTokens) })
+                metric("dashboard.commandFailures", summary.map { $0.sessions.reduce(0) { $0 + $1.failedCommandEvents }.formatted() })
+            }
+            if let percent = summary?.contextUsagePercent, percent >= model.settings.contextThresholds.yellowPercent {
+                HStack {
+                    Label {
+                        Text(ModexStrings.text("dashboard.provider.context"))
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(ModexTheme.contextColor(for: percent, thresholds: model.settings.contextThresholds))
+                    }
+                    Spacer()
+                    Text(ModexStrings.format("dashboard.provider.contextUsed", Int(percent.rounded())))
+                        .monospacedDigit()
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(palette.text)
+                .padding(7)
+            }
+            CodexAccountMetadataView(metadata: model.codexMetadata, isRefreshing: model.isRefreshing, compact: true)
+        }
+    }
+
+    private func googleSummary(at date: Date) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if providers.googleQuota == nil || providers.googleQuotaErrorKey != nil {
+                Button(ModexStrings.text("dashboard.provider.googleSettings")) { onSettings(.google) }
+                    .controlSize(.small)
+            }
+            infoRow("providers.desktop", providers.desktopCount.map { ModexStrings.format("dashboard.provider.sessions", $0) })
+            infoRow("providers.gemini", providers.geminiProjectCount.map { ModexStrings.format("dashboard.provider.imports", $0) })
+            if let observed = providers.googleQuota?.observedAt {
+                infoRow(providers.googleIsStale(at: date) || providers.googleQuotaErrorKey != nil ? "providers.lastObserved" : "providers.observed",
+                        ModexAccountPresentation.date(observed))
+            }
+        }
+    }
+
+    private func claudeSummary(at date: Date) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if let sample = providers.claudeSample {
+                infoRow("providers.model", sample.model)
+                infoRow("providers.contextUsed", sample.contextUsedPercent.map {
+                    ModexStrings.format("dashboard.provider.contextUsed", Int($0.rounded()))
+                })
+                infoRow(sample.isStale(at: date) || providers.claudeReadFailed ? "providers.lastObserved" : "providers.observed",
+                        ModexAccountPresentation.date(sample.observedAt))
+            } else {
+                Button(ModexStrings.text("dashboard.provider.claudeSettings")) { onSettings(.claude) }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    private func metric(_ label: String, _ value: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value ?? ModexStrings.text("overview.contextUnavailable"))
+                .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+            Text(ModexStrings.text(label)).font(.caption).foregroundStyle(palette.secondaryText)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func infoRow(_ label: String, _ value: String?) -> some View {
+        HStack {
+            Text(ModexStrings.text(label))
+            Spacer()
+                Text(value ?? ModexStrings.text("overview.contextUnavailable")).multilineTextAlignment(.trailing)
+        }
+        .font(.caption)
+        .foregroundStyle(palette.secondaryText)
+    }
+}
+
+struct ModexDashboardQuotaView: View {
+    let groups: [ModexDashboardQuotaGroup]
+    let style: ModexDashboardStyle
+    var emptyKey = "dashboard.provider.noQuota"
+
+    @Environment(\.modexPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var selectedID: String?
+    @State private var hovering = false
+    @FocusState private var groupControlFocused: Bool
+
+    private var group: ModexDashboardQuotaGroup? {
+        groups.first { $0.id == selectedID } ?? groups.first
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let group {
+                HStack(spacing: 7) {
+                    Text(group.name)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(1)
+                        .help(group.name)
+                    Spacer(minLength: 4)
+                    if groups.count > 1 {
+                        Menu {
+                            Picker(ModexStrings.text("dashboard.provider.quotaGroup"), selection: Binding(
+                                get: { group.id }, set: { selectedID = $0 }
+                            )) {
+                                ForEach(groups) { option in Text(option.name).tag(option.id) }
+                            }
+                        } label: {
+                            Label(ModexStrings.text("dashboard.provider.quotaGroup"), systemImage: "line.3.horizontal.decrease")
+                                .font(.caption)
+                        }
+                        .fixedSize()
+                        .controlSize(.small)
+                        .focused($groupControlFocused)
+                        .opacity(hovering || groupControlFocused ? 1 : 0)
+                    }
+                }
+                .frame(height: 23)
+
+                ForEach(group.rows) { row in
+                    quotaRow(row)
+                }
+            } else {
+                Text(ModexStrings.text(emptyKey))
+                    .font(.callout)
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .onHover { hovering = $0 }
+    }
+
+    private func quotaRow(_ row: ModexDashboardQuotaGroup.Row) -> some View {
+        HStack(spacing: 8) {
+            Text(row.label).lineLimit(1).frame(width: 116, alignment: .leading).help(row.label)
+            ModexDashboardQuotaBar(percent: row.percent, color: fill(row.percent))
+                .frame(height: 8)
+                .accessibilityHidden(true)
+            Text(row.value).fontWeight(.semibold)
+                .lineLimit(1).minimumScaleFactor(0.78).frame(width: 97, alignment: .trailing)
+            Text(row.resetAt.map { ModexStrings.format("providers.resetAt", compactReset($0)) } ?? "")
+                .foregroundStyle(palette.secondaryText)
+                .lineLimit(1).minimumScaleFactor(0.80).frame(width: 100, alignment: .trailing)
+        }
+        .font(.caption)
+        .monospacedDigit()
+        .frame(height: 18)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func fill(_ percent: Double?) -> Color {
+        guard style == .colorful, let percent else { return palette.text.opacity(0.86) }
+        let dark = colorScheme == .dark
+        switch ModexQuotaBand(remainingPercent: percent) {
+        case .red: return dark ? Color(red: 1, green: 0.41, blue: 0.49) : Color(red: 0.74, green: 0.15, blue: 0.24)
+        case .yellow: return dark ? Color(red: 0.95, green: 0.79, blue: 0.22) : Color(red: 0.72, green: 0.55, blue: 0)
+        case .green: return dark ? Color(red: 0.34, green: 0.81, blue: 0.47) : Color(red: 0.09, green: 0.50, blue: 0.23)
+        }
+    }
+
+    private func compactReset(_ date: Date) -> String {
+        Calendar.autoupdatingCurrent.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.month(.abbreviated).day().locale(ModexStrings.localizationLocale))
+    }
+}
+
+private struct ModexDashboardQuotaBar: View {
+    let percent: Double?
+    let color: Color
+    @Environment(\.modexPalette) private var palette
+
+    var body: some View {
+        Canvas { graphics, size in
+            graphics.fill(Path(CGRect(origin: .zero, size: size)), with: .color(palette.surface.opacity(0.45)))
+            guard let percent else { return }
+            let split = size.width * min(max(percent, 0), 100) / 100
+            graphics.fill(Path(CGRect(x: 0, y: 0, width: split, height: size.height)), with: .color(color))
+            var dots = Path()
+            for x in stride(from: split + 2, to: size.width, by: 4) {
+                for y in stride(from: 1.5, to: size.height, by: 4) {
+                    dots.addEllipse(in: CGRect(x: x, y: y, width: 1.4, height: 1.4))
+                }
+            }
+            graphics.fill(dots, with: .color(palette.text.opacity(0.45)))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 2))
+    }
+}
+
+#Preview("Dashboard quota windows") {
+    ModexDashboardQuotaView(groups: [
+        .init(id: "account", name: ModexStrings.text("account.planLimits"), rows: [
+            .init(id: "short", label: ModexAccountPresentation.windowTitle(300), percent: 22),
+            .init(id: "weekly", label: ModexAccountPresentation.windowTitle(10_080), percent: 89)
+        ])
+    ], style: .colorful)
+    .padding()
+    .frame(width: 510)
+}

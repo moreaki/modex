@@ -12,6 +12,10 @@ enum ModexProviderCommand {
         GeminiUsageStore(directory: dataDirectory?.appending(path: "Gemini", directoryHint: .isDirectory))
     }
 
+    static var claude: ClaudeCodeMonitor {
+        ClaudeCodeMonitor(directory: dataDirectory?.appending(path: "Claude", directoryHint: .isDirectory))
+    }
+
     private static var dataDirectory: URL? {
         guard let path = ProcessInfo.processInfo.environment["MODEX_PROVIDER_DATA_DIR"], path.hasPrefix("/") else { return nil }
         return URL(filePath: path, directoryHint: .isDirectory)
@@ -19,7 +23,7 @@ enum ModexProviderCommand {
 
     static func isProviderCommand(_ command: String?) -> Bool {
         guard let command else { return false }
-        return ["--antigravity-status", "--antigravity-desktop-hook", "--antigravity-report", "--antigravity-quota",
+        return ["--claude-status", "--antigravity-status", "--antigravity-desktop-hook", "--antigravity-report", "--antigravity-quota",
                 "--gemini-import", "--gemini-report"].contains(command)
     }
 
@@ -28,6 +32,8 @@ enum ModexProviderCommand {
         guard let command = arguments.first, isProviderCommand(command) else { return false }
         do {
             switch command {
+            case "--claude-status":
+                try claude.capture(readInput(maximumBytes: ClaudeCodeMonitor.maximumInputBytes))
             case "--antigravity-status":
                 try antigravity.captureStatus(readInput(maximumBytes: AntigravityMonitor.maximumInputBytes))
             case "--antigravity-desktop-hook":

@@ -9,7 +9,7 @@ It reads local Codex data from `~/.codex`, uses Codex's read-only state index to
 - A menu-bar heartbeat gauge with the remaining seven-day Codex account quota.
 - A Codex `/status` style overview with context left plus the live account rate-limit windows when available.
 - A compact per-thread table grouped by project, using the indexed Codex thread title as the row title and the session id as secondary metadata.
-- Separate seven-thread recent-activity views for Codex Project threads and standalone Task threads, while the complete eligible thread set progressively fills the detached detail window.
+- Separate Codex Project and standalone Task scopes in the detail window. The newest seven threads in each scope are prioritized on a cold scan, and the complete eligible thread set fills in progressively.
 - Per-thread context usage, model, reasoning effort, service tier, source, Codex version, speed, total tokens, median/average turn tokens, compaction count, and last update age when available.
 - Current activity metrics for command outcomes, patches, MCP calls, web searches, sub-agent activity, aborted turns, and changed files.
 - Account plan, availability, named limit pools, spend controls, credit balance, and read-only reset credits with individual expirations. Click the account summary for quota reset countdowns and full details; unknown and stale states remain explicit.
@@ -78,6 +78,14 @@ It obtains the semantic version and build number from the compiled executable an
 
 ## Monitor other providers
 
+The dashboard switches between **Codex**, **Google**, and **Claude**. The first
+icon by each name represents a detected local tool or activity, and the second
+represents verified provider data. Select a non-green icon to open its settings.
+**Open Detail** opens the selected provider's detail view. In **Settings →
+Appearance**, choose Grayscale or Colorful quota bars, independently of the
+System or Black theme. Colors indicate remaining allowance: green above 60%,
+yellow above 25% through 60%, red at 25% or below.
+
 Open **Provider usage** from the menu-bar footer or from Thread Detail. Each tab shows the source and last observation. Antigravity CLI and Desktop maintain up to 48 recent observations each. Session state expires after two minutes. These sources work locally and make no model requests.
 
 Install `agy` if you want to monitor Antigravity CLI sessions or check the quota of the Google account signed in to that CLI. Antigravity Desktop activity, imported Gemini API usage, and Codex monitoring are available independently of `agy`.
@@ -131,6 +139,33 @@ swift run modex --antigravity-quota
 ```
 
 The Gemini view covers these local imports. Use Google AI Studio’s **Dashboard → Usage** for complete project usage and **Rate limits** for project quotas. [Google AI Studio](https://aistudio.google.com/docs/get-started) · [API rate limits](https://aistudio.google.com/docs/rate-limits)
+
+### Claude Code
+
+Install and sign in through [Claude Code](https://code.claude.com/docs/en/quickstart).
+In **Claude Settings**, select an executable path if discovery does not find
+your CLI. **Check sign-in** reads `claude auth status` without starting a session.
+For usage data, opt in by configuring the [Claude status line](https://code.claude.com/docs/en/statusline)
+to pipe its JSON to `/absolute/path/to/Modex --claude-status`. The settings view
+shows the receiver command for the running copy of Modex.
+
+If you already use a custom status line, keep its settings and have its wrapper
+feed the same JSON input to both commands, leaving the existing terminal output
+intact. For example, the contents of an explicitly configured wrapper could be:
+
+```sh
+#!/bin/sh
+payload=$(cat)
+printf '%s\n' "$payload" | '/absolute/path/to/Modex' --claude-status
+printf '%s\n' "$payload" | '/absolute/path/to/current-status-line'
+```
+
+Modex retains one bounded local metadata snapshot with session ID, model,
+context, observation time, and any documented 5-hour or 7-day quota windows.
+It skips expired windows and marks old samples as stale. Quota is available
+only when Claude Code supplies it. For other windows such as model-specific
+Fable limits, use Claude's Usage settings. Modex does not start Claude sessions
+or preserve the original status-line payload.
 
 ## Menu-Bar Reading
 
