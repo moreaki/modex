@@ -20,24 +20,59 @@ enum ModexProviderSetup: String, Sendable {
 
     enum Failure: Error { case install, verification, terminal }
 
-    func install() async throws -> String {
+    enum InstallPhase: String, Sendable {
+        case downloading, checkingRelease, installing, checkingVersion
+
+        var labelKey: String { "providers.setup.phase.\(rawValue)" }
+    }
+
+    struct InstallBudget: Equatable, Sendable {
+        static let limit: TimeInterval = 360
+        let deadline: TimeInterval
+
+        init(start: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+            deadline = start + Self.limit
+        }
+
+        func remaining(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {
+            max(0, deadline - time)
+        }
+
+        func timeout(cappedAt cap: TimeInterval) throws -> TimeInterval {
+            try Task.checkCancellation()
+            let remaining = remaining()
+            guard remaining > 0 else { throw AntigravityQuotaService.QuotaError.timedOut }
+            return min(cap, remaining)
+        }
+    }
+
+    func install(budget: InstallBudget, onPhase: @escaping @MainActor @Sendable (InstallPhase) -> Void) async throws -> String {
         let worker = Task.detached(priority: .utility) {
             if let installed = executable(claudePath: "") {
-                guard let version = ModexCLIVersion.read(installed) else { throw Failure.verification }
-                return version
+                await onPhase(.checkingVersion)
+                return try Self.installedVersion(installed, budget: budget)
             }
             let directory = try Self.privateDirectory(in: FileManager.default.temporaryDirectory)
             defer { try? FileManager.default.removeItem(at: directory) }
+            await onPhase(.downloading)
             switch self {
-            case .antigravity: try Self.installAntigravity(in: directory)
-            case .claude: try Self.installClaude(in: directory)
+            case .antigravity: try await Self.installAntigravity(in: directory, budget: budget, onPhase: onPhase)
+            case .claude: try await Self.installClaude(in: directory, budget: budget, onPhase: onPhase)
             }
-            guard let installed = executable(claudePath: ""), let version = ModexCLIVersion.read(installed) else {
-                throw Failure.verification
-            }
-            return version
+            await onPhase(.checkingVersion)
+            guard let installed = executable(claudePath: "") else { throw Failure.verification }
+            return try Self.installedVersion(installed, budget: budget)
         }
         return try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+    }
+
+    private static func installedVersion(_ executable: URL, budget: InstallBudget) throws -> String {
+        let (data, status) = try AntigravityQuotaService.readCLI(executable, arguments: ["--version"],
+            timeout: budget.timeout(cappedAt: 2), maximumBytes: 4_096, terminateProcessGroup: true)
+        guard status == 0, let version = ModexCLIVersion.parse(String(decoding: data, as: UTF8.self)) else {
+            throw Failure.verification
+        }
+        return version
     }
 
     func openSignIn(executable: URL) async throws {
@@ -94,7 +129,8 @@ enum ModexProviderSetup: String, Sendable {
         }
     }
 
-    private static func installAntigravity(in directory: URL) throws {
+    private static func installAntigravity(in directory: URL, budget: InstallBudget,
+                                           onPhase: @MainActor @Sendable (InstallPhase) -> Void) async throws {
         #if arch(arm64)
         let platform = "darwin_arm64"
         #else
@@ -102,47 +138,54 @@ enum ModexProviderSetup: String, Sendable {
         #endif
         let manifest = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/\(platform).json"
         let metadata = directory.appending(path: "release.json")
-        try download(manifest, to: metadata, maximumBytes: 32_768)
+        try download(manifest, to: metadata, maximumBytes: 32_768, budget: budget)
         let release = try JSONDecoder().decode(AntigravityRelease.self, from: Data(contentsOf: metadata))
         guard release.isSupported else { throw Failure.verification }
         let archive = directory.appending(path: "agy.tar.gz")
-        try download(release.url.absoluteString, to: archive, maximumBytes: 512 * 1024 * 1024)
-        try verifyArchive(archive, release: release)
-        try run("/usr/bin/tar", ["-xzf", archive.path, "-C", directory.path, "antigravity"], timeout: 35)
+        try download(release.url.absoluteString, to: archive, maximumBytes: 512 * 1024 * 1024, budget: budget)
+        await onPhase(.checkingRelease)
+        try verifyArchive(archive, release: release, budget: budget)
+        try run("/usr/bin/tar", ["-xzf", archive.path, "-C", directory.path, "antigravity"], timeout: budget.timeout(cappedAt: 35))
         let binary = directory.appending(path: "antigravity")
         guard (try? binary.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]).isRegularFile) == true,
               (try? binary.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else { throw Failure.verification }
         do {
             try run("/usr/bin/codesign", ["--verify", "--strict",
-                    "-R=anchor apple generic and certificate leaf[subject.OU] = \"EQHXZ8M8AV\" and notarized", binary.path], timeout: 30)
-        } catch { throw Failure.verification }
+                    "-R=anchor apple generic and certificate leaf[subject.OU] = \"EQHXZ8M8AV\" and notarized", binary.path],
+                    timeout: budget.timeout(cappedAt: 30))
+        } catch Failure.install { throw Failure.verification }
+        await onPhase(.installing)
+        _ = try budget.timeout(cappedAt: 1)
         let bin = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: binary, to: bin.appending(path: "agy"))
     }
 
-    private static func installClaude(in directory: URL) throws {
+    private static func installClaude(in directory: URL, budget: InstallBudget,
+                                      onPhase: @MainActor @Sendable (InstallPhase) -> Void) async throws {
         let script = directory.appending(path: "claude-install.sh")
         // The vendor's documented installer redirects to this Anthropic release endpoint.
-        try download("https://downloads.claude.ai/claude-code-releases/bootstrap.sh", to: script, maximumBytes: 256 * 1024)
+        try download("https://downloads.claude.ai/claude-code-releases/bootstrap.sh", to: script,
+                     maximumBytes: 256 * 1024, budget: budget)
         let environment = ["HOME": FileManager.default.homeDirectoryForCurrentUser.path,
                            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": directory.path]
-        try run("/bin/bash", [script.path, "stable"], timeout: 180, environment: environment)
+        await onPhase(.installing)
+        try run("/bin/bash", [script.path, "stable"], timeout: budget.timeout(cappedAt: 180), environment: environment)
     }
 
-    private static func download(_ url: String, to destination: URL, maximumBytes: Int) throws {
+    private static func download(_ url: String, to destination: URL, maximumBytes: Int, budget: InstallBudget) throws {
         try run("/usr/bin/curl", ["-q", "--fail", "--silent", "--show-error", "--proto", "=https",
-                "--connect-timeout", "10", "--max-time", "120", "--max-filesize", String(maximumBytes),
-                "--output", destination.path, url], timeout: 125)
+                "--connect-timeout", "10", "--max-filesize", String(maximumBytes),
+                "--output", destination.path, url], timeout: budget.timeout(cappedAt: 125))
     }
 
-    static func verifyArchive(_ url: URL, release: AntigravityRelease) throws {
+    static func verifyArchive(_ url: URL, release: AntigravityRelease, budget: InstallBudget = .init()) throws {
         guard release.isSupported else { throw Failure.verification }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         var hash = SHA512()
         while let bytes = try file.read(upToCount: 1024 * 1024), !bytes.isEmpty {
-            try Task.checkCancellation()
+            _ = try budget.timeout(cappedAt: 1)
             hash.update(data: bytes)
         }
         let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
@@ -153,7 +196,7 @@ enum ModexProviderSetup: String, Sendable {
                             environment: [String: String]? = nil) throws {
         let (_, status) = try AntigravityQuotaService.readCLI(URL(filePath: path), arguments: arguments,
                                                              timeout: timeout, maximumBytes: 64 * 1024,
-                                                             environment: environment)
+                                                             environment: environment, terminateProcessGroup: true)
         guard status == 0 else { throw Failure.install }
     }
 }

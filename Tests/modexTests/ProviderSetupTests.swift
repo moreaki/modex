@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import ModexCore
 @testable import modex
 
 @Test func antigravitySetupAcceptsOnlyTheExpectedCheckedRelease() throws {
@@ -49,4 +50,57 @@ import Testing
         #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == expected)
         #expect(!files.fileExists(atPath: launcher.path))
     }
+}
+
+@Test func installationDeadlineDoesNotResetBetweenPhases() throws {
+    let budget = ModexProviderSetup.InstallBudget(start: 100)
+    #expect(budget.remaining(at: 100) == 360)
+    #expect(budget.remaining(at: 459) == 1)
+    #expect(budget.remaining(at: 500) == 0)
+    let expired = ModexProviderSetup.InstallBudget(start: ProcessInfo.processInfo.systemUptime - 361)
+    #expect(throws: AntigravityQuotaService.QuotaError.timedOut) { try expired.timeout(cappedAt: 125) }
+}
+
+@MainActor
+@Test func installationWindowCanBeReopenedAndKeepsTheTimeoutResult() async throws {
+    let (events, event) = AsyncStream<Void>.makeStream()
+    let (release, proceed) = AsyncStream<Void>.makeStream()
+    let state = ModexDashboardProviderState { _, _, onPhase in
+        await onPhase(.checkingVersion)
+        event.yield(())
+        for await _ in release { break }
+        throw AntigravityQuotaService.QuotaError.timedOut
+    }
+    defer { proceed.finish() }
+    state.showInstall(.antigravity)
+    #expect(state.setup[.antigravity] == .ready)
+    state.install(.antigravity, claudePath: "")
+    for await _ in events { break }
+    let running = try #require(state.setup[.antigravity])
+    if case .installing(.checkingVersion, _) = running {} else { Issue.record("Missing active phase") }
+
+    state.showInstall(.claude)
+    #expect(state.installProvider == .antigravity)
+    state.showInstall(.antigravity)
+    #expect(state.setup[.antigravity] == running)
+    proceed.yield(())
+    for _ in 0..<100 where state.setup[.antigravity] != .timedOut {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    state.showInstall(.antigravity)
+    #expect(state.setup[.antigravity] == .timedOut)
+}
+
+@Test func timedOutInstallStopsItsChildProcess() throws {
+    let marker = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: marker) }
+    #expect(throws: AntigravityQuotaService.QuotaError.timedOut) {
+        try AntigravityQuotaService.readCLI(URL(filePath: "/bin/sh"), arguments: ["-c", """
+            (/bin/sleep 0.5; /usr/bin/touch "$MODEX_TEST_MARKER") &
+            wait
+            """], timeout: 0.23, maximumBytes: 4096, environment: ["MODEX_TEST_MARKER": marker.path],
+            terminateProcessGroup: true)
+    }
+    Thread.sleep(forTimeInterval: 0.55)
+    #expect(!FileManager.default.fileExists(atPath: marker.path))
 }

@@ -706,3 +706,14 @@
 "providers.setup.customPath" = "Borra la ruta personalizada al ejecutable para usar la instalación predeterminada.";
 "providers.setup.guide" = "Guía del proveedor";
 "providers.setup.signedOut" = "Sesión cerrada";
+"providers.setup.window" = "Instalación de la CLI";
+"providers.setup.phase.downloading" = "Descargando desde el proveedor…";
+"providers.setup.phase.checkingRelease" = "Verificando la versión publicada…";
+"providers.setup.phase.installing" = "Instalando la CLI…";
+"providers.setup.phase.checkingVersion" = "Verificando la versión instalada…";
+"providers.setup.timeLimit" = "Detención automática en %@";
+"providers.setup.timedOut" = "Se agotó el tiempo y se detuvo la instalación. Comprueba tu conexión y vuelve a intentarlo.";
+"providers.setup.showProgress" = "Mostrar instalación";
+"providers.setup.retry" = "Reintentar";
+"providers.setup.done" = "Listo";
+"providers.setup.continues" = "Si cierras esta ventana, la instalación continúa en segundo plano.";

@@ -8,7 +8,7 @@ package enum ModexCLIVersion {
         return parse(String(decoding: data, as: UTF8.self))
     }
 
-    static func parse(_ output: String) -> String? {
+    package static func parse(_ output: String) -> String? {
         for token in output.split(whereSeparator: \.isWhitespace).prefix(32) {
             let version = token.hasPrefix("v") ? token.dropFirst() : token
             let core = version.prefix { $0 != "-" && $0 != "+" }

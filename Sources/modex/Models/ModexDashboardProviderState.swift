@@ -4,13 +4,20 @@ import ModexCore
 
 @MainActor
 final class ModexDashboardProviderState: ObservableObject {
-    enum SetupState: Equatable {
-        case installing, verified(String), installFailed, verificationFailed, openingTerminal, signInOpened, terminalFailed
+    typealias InstallRunner = @Sendable (ModexProviderSetup, ModexProviderSetup.InstallBudget,
+        @escaping @MainActor @Sendable (ModexProviderSetup.InstallPhase) -> Void) async throws -> String
 
-        var busy: Bool { self == .installing || self == .openingTerminal }
+    enum SetupState: Equatable {
+        case ready
+        case installing(ModexProviderSetup.InstallPhase, ModexProviderSetup.InstallBudget)
+        case verified(String), installFailed, verificationFailed, timedOut, openingTerminal, signInOpened, terminalFailed
+
+        var isInstalling: Bool { if case .installing = self { true } else { false } }
+        var busy: Bool { isInstalling || self == .openingTerminal }
     }
 
     @Published private(set) var setup: [ModexProviderSetup: SetupState] = [:]
+    @Published private(set) var installProvider: ModexProviderSetup?
     @Published private(set) var googleExecutable: URL?
     @Published private(set) var googleDesktopDetected = false
     @Published private(set) var googleQuota: AntigravityAccountQuota?
@@ -33,6 +40,13 @@ final class ModexDashboardProviderState: ObservableObject {
     private var refreshGeneration = 0
     private var claudeDesktopRefreshGeneration = 0
     private var claudeReadGeneration = 0
+    private let runInstall: InstallRunner
+
+    init(runInstall: @escaping InstallRunner = { provider, budget, onPhase in
+        try await provider.install(budget: budget, onPhase: onPhase)
+    }) {
+        self.runInstall = runInstall
+    }
 
     deinit {
         googleTask?.cancel()
@@ -40,19 +54,33 @@ final class ModexDashboardProviderState: ObservableObject {
         for task in setupTasks.values { task.cancel() }
     }
 
+    func showInstall(_ provider: ModexProviderSetup) {
+        guard !setup.values.contains(where: \.isInstalling) || installProvider == provider else { return }
+        installProvider = provider
+        if setup[provider] == nil && executable(for: provider) == nil { setup[provider] = .ready }
+    }
+
     func install(_ provider: ModexProviderSetup, claudePath: String) {
         guard setupTasks[provider] == nil, executable(for: provider) == nil,
+              !setup.values.contains(where: \.isInstalling),
               provider != .claude || claudePath.isEmpty else { return }
-        setup[provider] = .installing
-        setupTasks[provider] = Task { [weak self] in
+        installProvider = provider
+        let budget = ModexProviderSetup.InstallBudget()
+        setup[provider] = .installing(.downloading, budget)
+        setupTasks[provider] = Task { [weak self, runInstall] in
             let state: SetupState
-            do { state = .verified(try await provider.install()) }
+            do {
+                state = .verified(try await runInstall(provider, budget) { [weak self] phase in
+                    self?.setup[provider] = .installing(phase, budget)
+                })
+            }
+            catch AntigravityQuotaService.QuotaError.timedOut { state = .timedOut }
             catch ModexProviderSetup.Failure.verification { state = .verificationFailed }
             catch { state = .installFailed }
             guard let self, !Task.isCancelled else { return }
-            await reload(claudePath: claudePath)
             setupTasks[provider] = nil
             setup[provider] = state
+            await reload(claudePath: claudePath)
             if case .verified = state {
                 if provider == .antigravity { checkGoogleQuota() }
                 else { checkClaudeSignIn() }

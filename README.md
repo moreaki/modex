@@ -88,7 +88,9 @@ separately from account or quota status. The Codex popover also retains spend
 controls, the exact credit balance, and individual reset credit expirations.
 For Antigravity CLI or Claude Code, use **Install** in the info popover or
 provider settings. Modex runs the vendor install after confirmation and checks
-the resulting executable's version. **Sign in** opens the provider's own CLI
+the resulting executable's version. The installation window shows the current
+step, a time limit, and the final result. Reopen it from the dashboard's
+download icon if you close it while installation continues. **Sign in** opens the provider's own CLI
 in Terminal. Finish in Terminal or its browser window, then use **Check quota**
 or **Check sign-in** in Modex. No credentials are passed through Modex. Claude
 usage capture is a separate opt-in and is not enabled during installation.

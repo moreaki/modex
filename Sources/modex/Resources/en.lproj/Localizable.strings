@@ -706,3 +706,14 @@
 "providers.setup.customPath" = "Clear the custom executable path to use the default installation.";
 "providers.setup.guide" = "Vendor setup guide";
 "providers.setup.signedOut" = "Signed out";
+"providers.setup.window" = "CLI Installation";
+"providers.setup.phase.downloading" = "Downloading from the provider…";
+"providers.setup.phase.checkingRelease" = "Checking the release…";
+"providers.setup.phase.installing" = "Installing the CLI…";
+"providers.setup.phase.checkingVersion" = "Verifying the installed version…";
+"providers.setup.timeLimit" = "Automatic stop in %@";
+"providers.setup.timedOut" = "The installation timed out and was stopped. Check your connection and try again.";
+"providers.setup.showProgress" = "Show installation";
+"providers.setup.retry" = "Retry";
+"providers.setup.done" = "Done";
+"providers.setup.continues" = "If you close this window, installation continues in the background.";

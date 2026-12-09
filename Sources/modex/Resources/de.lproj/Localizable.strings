@@ -706,3 +706,14 @@
 "providers.setup.customPath" = "Entferne den benutzerdefinierten Programmpfad, um die Standardinstallation zu verwenden.";
 "providers.setup.guide" = "Anleitung des Anbieters";
 "providers.setup.signedOut" = "Abgemeldet";
+"providers.setup.window" = "CLI-Installation";
+"providers.setup.phase.downloading" = "Download vom Anbieter…";
+"providers.setup.phase.checkingRelease" = "Version wird geprüft…";
+"providers.setup.phase.installing" = "CLI wird installiert…";
+"providers.setup.phase.checkingVersion" = "Installierte Version wird geprüft…";
+"providers.setup.timeLimit" = "Automatischer Stopp in %@";
+"providers.setup.timedOut" = "Die Installation wurde wegen Zeitüberschreitung beendet. Prüfe deine Verbindung und versuche es erneut.";
+"providers.setup.showProgress" = "Installation anzeigen";
+"providers.setup.retry" = "Erneut versuchen";
+"providers.setup.done" = "Fertig";
+"providers.setup.continues" = "Wenn du dieses Fenster schließt, läuft die Installation im Hintergrund weiter.";

@@ -208,6 +208,13 @@ struct ModexMenuView: View {
 
             Spacer()
 
+            if let target = providers.installProvider, let status = providers.setup[target], status != .ready {
+                IconButton(symbol: "arrow.down.circle", label: ModexStrings.text("providers.setup.showProgress"),
+                           onHoverLabel: setFooterHint) {
+                    openWindow(id: ModexWindowID.providerInstallation)
+                }
+            }
+
             IconButton(
                 symbol: "power",
                 label: ModexStrings.text("overview.quit"),

@@ -42,11 +42,19 @@ struct ModexDesktopApplication: App {
             .background(ModexWindowRegistrationView(target: .threadDetail))
         }
         .defaultSize(width: 1120, height: 720)
+
+        Window(ModexStrings.text("providers.setup.window"), id: ModexWindowID.providerInstallation) {
+            ModexProviderInstallationWindow(model: controller.model,
+                                            state: controller.model.dashboardProviders)
+        }
+        .defaultSize(width: 480, height: 250)
+        .windowResizability(.contentSize)
     }
 }
 
 enum ModexWindowID {
     static let threadDetail = "thread-detail"
+    static let providerInstallation = "provider-installation"
 }
 
 private struct ModexMenuBarLabel: View {

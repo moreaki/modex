@@ -93,7 +93,7 @@ public struct AntigravityQuotaService: Sendable {
     }
 
     package static func readCLI(_ executable: URL, arguments: [String], timeout: TimeInterval, maximumBytes: Int,
-                                environment: [String: String]? = nil) throws -> (Data, Int32) {
+                                environment: [String: String]? = nil, terminateProcessGroup: Bool = false) throws -> (Data, Int32) {
         try Task.checkCancellation()
         let process = Process()
         let output = Pipe()
@@ -112,9 +112,13 @@ public struct AntigravityQuotaService: Sendable {
         do { try process.run() }
         catch { throw QuotaError.launchFailed }
         try? writer.close()
+        let pid = process.processIdentifier
+        let ownsProcessGroup = terminateProcessGroup && getpgid(pid) == pid
+        var completed = false
         defer {
+            if !completed && ownsProcessGroup { _ = kill(-pid, SIGKILL) }
             if process.isRunning {
-                _ = kill(process.processIdentifier, SIGKILL)
+                _ = kill(pid, SIGKILL)
                 process.waitUntilExit()
             }
         }
@@ -146,6 +150,7 @@ public struct AntigravityQuotaService: Sendable {
                 throw QuotaError.invalidResponse
             }
         }
+        completed = true
         return (result, process.terminationStatus)
     }
 
