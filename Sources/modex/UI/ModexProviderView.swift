@@ -70,18 +70,8 @@ struct ModexProviderView: View {
 
     private var accountQuotaSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(ModexStrings.text("providers.quotaHeading")).font(.callout.weight(.semibold))
-                Spacer()
-                if providerState.checkingGoogle { ProgressView().controlSize(.small) }
-                if let agyExecutable = providerState.googleExecutable {
-                    Button(ModexStrings.text("providers.checkQuota"), action: providerState.checkGoogleQuota)
-                    .disabled(providerState.checkingGoogle)
-                    .help(agyExecutable.path)
-                } else {
-                    cliSetupLink("providers.agyInstall")
-                }
-            }
+            Text(ModexStrings.text("providers.quotaHeading")).font(.callout.weight(.semibold))
+            ModexProviderSetupView(provider: .antigravity, state: providerState, claudePath: claudePath)
             if providerState.googleExecutable == nil {
                 message("providers.agyMissing")
             }

@@ -4,6 +4,13 @@ import ModexCore
 
 @MainActor
 final class ModexDashboardProviderState: ObservableObject {
+    enum SetupState: Equatable {
+        case installing, verified(String), installFailed, verificationFailed, openingTerminal, signInOpened, terminalFailed
+
+        var busy: Bool { self == .installing || self == .openingTerminal }
+    }
+
+    @Published private(set) var setup: [ModexProviderSetup: SetupState] = [:]
     @Published private(set) var googleExecutable: URL?
     @Published private(set) var googleDesktopDetected = false
     @Published private(set) var googleQuota: AntigravityAccountQuota?
@@ -21,6 +28,7 @@ final class ModexDashboardProviderState: ObservableObject {
 
     private var googleTask: Task<Void, Never>?
     private var claudeTask: Task<Void, Never>?
+    private var setupTasks: [ModexProviderSetup: Task<Void, Never>] = [:]
     private var claudeSampleCutoff = Date.distantPast
     private var refreshGeneration = 0
     private var claudeDesktopRefreshGeneration = 0
@@ -29,6 +37,46 @@ final class ModexDashboardProviderState: ObservableObject {
     deinit {
         googleTask?.cancel()
         claudeTask?.cancel()
+        for task in setupTasks.values { task.cancel() }
+    }
+
+    func install(_ provider: ModexProviderSetup, claudePath: String) {
+        guard setupTasks[provider] == nil, executable(for: provider) == nil,
+              provider != .claude || claudePath.isEmpty else { return }
+        setup[provider] = .installing
+        setupTasks[provider] = Task { [weak self] in
+            let state: SetupState
+            do { state = .verified(try await provider.install()) }
+            catch ModexProviderSetup.Failure.verification { state = .verificationFailed }
+            catch { state = .installFailed }
+            guard let self, !Task.isCancelled else { return }
+            await reload(claudePath: claudePath)
+            setupTasks[provider] = nil
+            setup[provider] = state
+            if case .verified = state {
+                if provider == .antigravity { checkGoogleQuota() }
+                else { checkClaudeSignIn() }
+            }
+        }
+    }
+
+    func openSignIn(_ provider: ModexProviderSetup) {
+        guard setupTasks[provider] == nil, let executable = executable(for: provider) else { return }
+        setup[provider] = .openingTerminal
+        setupTasks[provider] = Task { [weak self] in
+            let state: SetupState
+            do {
+                try await provider.openSignIn(executable: executable)
+                state = .signInOpened
+            } catch { state = .terminalFailed }
+            guard let self, !Task.isCancelled else { return }
+            setupTasks[provider] = nil
+            setup[provider] = state
+        }
+    }
+
+    func executable(for provider: ModexProviderSetup) -> URL? {
+        provider == .antigravity ? googleExecutable : claudeExecutable
     }
 
     func reload(claudePath: String) async {

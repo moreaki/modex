@@ -92,12 +92,14 @@ public struct AntigravityQuotaService: Sendable {
         return data
     }
 
-    static func readCLI(_ executable: URL, arguments: [String], timeout: TimeInterval, maximumBytes: Int) throws -> (Data, Int32) {
+    package static func readCLI(_ executable: URL, arguments: [String], timeout: TimeInterval, maximumBytes: Int,
+                                environment: [String: String]? = nil) throws -> (Data, Int32) {
         try Task.checkCancellation()
         let process = Process()
         let output = Pipe()
         process.executableURL = executable
         process.arguments = arguments
+        process.environment = environment
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output

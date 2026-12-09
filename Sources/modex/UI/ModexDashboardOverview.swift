@@ -219,7 +219,8 @@ struct ModexDashboardOverview: View {
             }
             infoRow("providers.desktop", providers.desktopCount.map { ModexStrings.format("dashboard.provider.sessions", $0) })
             infoRow("providers.gemini", providers.geminiProjectCount.map { ModexStrings.format("dashboard.provider.imports", $0) })
-            ModexProviderInfoButton(provider: .google, status: providerStatus(.google, at: date)) {
+            ModexProviderInfoButton(provider: .google, status: providerStatus(.google, at: date), setupState: providers,
+                                    claudePath: model.settings.claudeExecutablePath) {
                 Text(ModexStrings.text("providers.quotaHeading")).font(.subheadline.weight(.semibold))
                 Text(providers.googleQuotaErrorKey.map(ModexStrings.text) ?? providerStatus(.google, at: date))
                     .font(.callout)
@@ -244,7 +245,7 @@ struct ModexDashboardOverview: View {
                 Button(ModexStrings.text("dashboard.provider.claudeSettings")) { onSettings(.claude) }
                     .controlSize(.small)
             }
-            ModexProviderInfoButton(provider: .claude, status: providerStatus(.claude, at: date),
+            ModexProviderInfoButton(provider: .claude, status: providerStatus(.claude, at: date), setupState: providers,
                                     claudePath: model.settings.claudeExecutablePath) {
                 Text(ModexStrings.text("dashboard.provider.statusLine")).font(.subheadline.weight(.semibold))
                 Text(providers.claudeNeedsCodeSetup ? ModexStrings.text("dashboard.provider.claudeDesktopSetup")

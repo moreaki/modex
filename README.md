@@ -86,6 +86,12 @@ tokens in local threads from lifetime tokens reported by the signed-in account.
 The provider info popover lists locally installed CLI and desktop versions
 separately from account or quota status. The Codex popover also retains spend
 controls, the exact credit balance, and individual reset credit expirations.
+For Antigravity CLI or Claude Code, use **Install** in the info popover or
+provider settings. Modex runs the vendor install after confirmation and checks
+the resulting executable's version. **Sign in** opens the provider's own CLI
+in Terminal. Finish in Terminal or its browser window, then use **Check quota**
+or **Check sign-in** in Modex. No credentials are passed through Modex. Claude
+usage capture is a separate opt-in and is not enabled during installation.
 **Open Detail** opens the selected provider's detail view. In **Settings →
 Appearance**, choose Grayscale or Colorful quota bars, independently of the
 System or Black theme. Colors indicate remaining allowance: green above 60%,

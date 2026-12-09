@@ -4,6 +4,7 @@ struct ModexInstalledVersionsView: View {
     let provider: ModexDashboardProvider
     var codexPath = ""
     var claudePath = ""
+    var setupState: ModexDashboardProviderState?
 
     @Environment(\.modexPalette) private var palette
     @State private var rows: [ModexInstalledVersion]?
@@ -27,16 +28,27 @@ struct ModexInstalledVersionsView: View {
                             .frame(maxWidth: 180, alignment: .trailing)
                     }
                     .accessibilityElement(children: .combine)
+                    if let setupState, let target = setupTarget, target.titleKey == row.nameKey {
+                        ModexProviderSetupView(provider: target, state: setupState, claudePath: claudePath)
+                    }
                 }
             } else {
                 Text(ModexStrings.text("providers.versions.checking")).foregroundStyle(palette.secondaryText)
             }
         }
         .font(.callout)
-        .task(id: [codexPath, claudePath]) {
+        .task(id: [codexPath, claudePath, setupTarget.flatMap { setupState?.executable(for: $0)?.path } ?? ""]) {
             let inventory = await ModexInstalledVersions.read(provider, codexPath: codexPath, claudePath: claudePath)
             guard !Task.isCancelled else { return }
             rows = inventory
+        }
+    }
+
+    private var setupTarget: ModexProviderSetup? {
+        switch provider {
+        case .codex: nil
+        case .google: .antigravity
+        case .claude: .claude
         }
     }
 
@@ -52,6 +64,7 @@ struct ModexInstalledVersionsView: View {
 struct ModexProviderInfoButton<Content: View>: View {
     let provider: ModexDashboardProvider
     let status: String
+    @ObservedObject var setupState: ModexDashboardProviderState
     var claudePath = ""
     @ViewBuilder let content: () -> Content
 
@@ -77,7 +90,7 @@ struct ModexProviderInfoButton<Content: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(ModexStrings.format("providers.versions.info", provider.title)).font(.headline)
-                    ModexInstalledVersionsView(provider: provider, claudePath: claudePath)
+                    ModexInstalledVersionsView(provider: provider, claudePath: claudePath, setupState: setupState)
                     Divider()
                     content()
                 }

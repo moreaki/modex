@@ -23,16 +23,8 @@ struct ModexClaudeProviderView: View {
                 }
                 if let path = providers.claudeExecutable?.path {
                     Text(path).font(.caption.monospaced()).textSelection(.enabled)
-                } else {
-                    Link(ModexStrings.text("dashboard.provider.claudeInstall"),
-                         destination: URL(string: "https://code.claude.com/docs/en/quickstart")!)
                 }
-                HStack {
-                    Text(signInLabel).font(.callout)
-                    Spacer()
-                    Button(ModexStrings.text("dashboard.provider.checkSignIn"), action: providers.checkClaudeSignIn)
-                        .disabled(providers.claudeExecutable == nil || providers.checkingClaude)
-                }
+                ModexProviderSetupView(provider: .claude, state: providers, claudePath: settings.claudeExecutablePath)
                 Divider()
                 Text(ModexStrings.text("dashboard.provider.statusLine")).font(.subheadline.weight(.semibold))
                 Text(ModexStrings.text(captureKey)).font(.callout)
@@ -74,19 +66,6 @@ struct ModexClaudeProviderView: View {
 
     private func saveExecutable() {
         settings.claudeExecutablePath = executablePath
-    }
-
-    private var signInLabel: String {
-        if providers.checkingClaude { return ModexStrings.text("dashboard.provider.checkingSignIn") }
-        if let signIn = providers.claudeSignIn {
-            guard signIn.loggedIn else { return ModexStrings.text("dashboard.provider.signedOut") }
-            if let method = signIn.method, method != .none {
-                return ModexStrings.format("dashboard.provider.signedInMethod",
-                    ModexStrings.text("dashboard.provider.auth.\(method.rawValue)"))
-            }
-            return ModexStrings.text("dashboard.provider.signedIn")
-        }
-        return ModexStrings.text(providers.claudeSignInFailed ? "dashboard.provider.failed" : "dashboard.provider.signInUnchecked")
     }
 
     private var captureKey: String {
