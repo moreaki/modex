@@ -15,7 +15,7 @@ struct ModexProviderSetupView: View {
     private var handoff: ModexDashboardProviderState.SignInHandoff? { state.signInHandoff[provider] }
     private var connected: Bool {
         switch provider {
-        case .antigravity: state.googleQuota?.buckets.isEmpty == false && state.googleQuotaErrorKey == nil
+        case .antigravity: state.googleQuotaVerified
         case .claude: state.claudeSignIn?.loggedIn == true
         }
     }
@@ -68,7 +68,7 @@ struct ModexProviderSetupView: View {
         if checking { return ModexStrings.text("providers.setup.checkingConnection") }
         switch handoff {
         case .opening: return ModexStrings.text("providers.setup.openingTerminal")
-        case .active: return ModexStrings.text("providers.setup.signInOpened")
+        case .active: return ModexStrings.text(provider == .antigravity ? "dashboard.provider.googleWaitingForSignIn" : "providers.setup.signInOpened")
         case .failed: return ModexStrings.text("providers.setup.terminalFailed")
         case .ended, nil:
             if provider == .claude { return claudeSignInLabel }

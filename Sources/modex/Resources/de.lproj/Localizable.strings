@@ -647,7 +647,9 @@
 "dashboard.provider.failed" = "Verbindungsprüfung fehlgeschlagen";
 "dashboard.provider.localQuota" = "Kontingent aus lokalen Protokollen";
 "dashboard.provider.noQuota" = "Kein aktuelles Kontingent gemeldet.";
-"dashboard.provider.googleSetup" = "Prüfe das Kontingent der Antigravity-CLI in den Google-Einstellungen.";
+"dashboard.provider.googleSetup" = "Installiere die Antigravity-CLI in den Google-Einstellungen, um dein Kontingent zu sehen.";
+"dashboard.provider.checking" = "Antigravity-Kontingent wird geprüft…";
+"dashboard.provider.googleWaitingForSignIn" = "Warte auf den Abschluss der Antigravity-Anmeldung.";
 "dashboard.provider.googleSettings" = "Google-Einstellungen";
 "dashboard.provider.claudeSettings" = "Claude-Einstellungen";
 "dashboard.provider.claudeMissing" = "Claude Code wurde nicht gefunden.";

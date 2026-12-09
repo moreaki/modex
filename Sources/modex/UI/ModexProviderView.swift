@@ -35,6 +35,7 @@ struct ModexProviderView: View {
                 }
                 Button {
                     refreshID += 1
+                    if selection == .cli { providerState.checkGoogleQuota() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }

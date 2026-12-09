@@ -647,7 +647,9 @@
 "dashboard.provider.failed" = "Verifica della connessione non riuscita";
 "dashboard.provider.localQuota" = "Quota dai registri locali";
 "dashboard.provider.noQuota" = "Nessuna quota corrente segnalata.";
-"dashboard.provider.googleSetup" = "Verifica la quota della CLI di Antigravity nelle impostazioni di Google.";
+"dashboard.provider.googleSetup" = "Installa la CLI di Antigravity nelle impostazioni Google per vedere la quota del tuo account.";
+"dashboard.provider.checking" = "Verifica della quota Antigravity…";
+"dashboard.provider.googleWaitingForSignIn" = "In attesa del completamento dell’accesso ad Antigravity.";
 "dashboard.provider.googleSettings" = "Impostazioni di Google";
 "dashboard.provider.claudeSettings" = "Impostazioni di Claude";
 "dashboard.provider.claudeMissing" = "Claude Code non è stato trovato.";

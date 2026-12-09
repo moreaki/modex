@@ -647,7 +647,9 @@
 "dashboard.provider.failed" = "Échec de la vérification de la connexion";
 "dashboard.provider.localQuota" = "Quota des journaux locaux";
 "dashboard.provider.noQuota" = "Aucun quota actuel signalé.";
-"dashboard.provider.googleSetup" = "Vérifiez le quota de la CLI Antigravity dans les réglages Google.";
+"dashboard.provider.googleSetup" = "Installez la CLI Antigravity dans les réglages Google pour voir le quota de votre compte.";
+"dashboard.provider.checking" = "Vérification du quota Antigravity…";
+"dashboard.provider.googleWaitingForSignIn" = "En attente de la fin de la connexion à Antigravity.";
 "dashboard.provider.googleSettings" = "Réglages Google";
 "dashboard.provider.claudeSettings" = "Réglages Claude";
 "dashboard.provider.claudeMissing" = "Claude Code est introuvable.";

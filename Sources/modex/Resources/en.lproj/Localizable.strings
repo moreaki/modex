@@ -647,7 +647,9 @@
 "dashboard.provider.failed" = "Connection check failed";
 "dashboard.provider.localQuota" = "Quota from local logs";
 "dashboard.provider.noQuota" = "No current quota reported.";
-"dashboard.provider.googleSetup" = "Check Antigravity CLI quota in Google Settings.";
+"dashboard.provider.googleSetup" = "Install Antigravity CLI in Google Settings to see your account quota.";
+"dashboard.provider.checking" = "Checking Antigravity quota…";
+"dashboard.provider.googleWaitingForSignIn" = "Waiting for Antigravity sign-in to complete.";
 "dashboard.provider.googleSettings" = "Google Settings";
 "dashboard.provider.claudeSettings" = "Claude Settings";
 "dashboard.provider.claudeMissing" = "Claude Code was not found.";

@@ -18,6 +18,17 @@ final class ModexDashboardProviderState: ObservableObject {
 
     enum SignInHandoff: Equatable { case opening, active, ended, failed }
 
+    enum GoogleCheckTrigger { case automatic, reload, signIn }
+
+    struct GoogleConnection: Sendable {
+        let discover: @Sendable () async -> URL?
+        let fetch: @Sendable (URL) async throws -> AntigravityAccountQuota
+
+        static let local = Self(discover: {
+            await Task.detached(priority: .utility) { AntigravityQuotaService.discoverExecutable() }.value
+        }, fetch: { try await AntigravityQuotaService(executableURL: $0).fetch() })
+    }
+
     @Published private(set) var setup: [ModexProviderSetup: SetupState] = [:]
     @Published private(set) var signInHandoff: [ModexProviderSetup: SignInHandoff] = [:]
     @Published private(set) var installProvider: ModexProviderSetup?
@@ -37,6 +48,7 @@ final class ModexDashboardProviderState: ObservableObject {
     @Published private(set) var checkingClaude = false
 
     private var googleTask: Task<Void, Never>?
+    private var lastGoogleCheck: TimeInterval?
     private var claudeTask: Task<Void, Never>?
     private var setupTasks: [ModexProviderSetup: Task<Void, Never>] = [:]
     private var signInTasks: [ModexProviderSetup: Task<Void, Never>] = [:]
@@ -46,14 +58,16 @@ final class ModexDashboardProviderState: ObservableObject {
     private var claudeReadGeneration = 0
     private let runInstall: InstallRunner
     private let recoverVersion: @Sendable (ModexProviderSetup, String) async -> String?
+    private let googleConnection: GoogleConnection
 
     init(runInstall: @escaping InstallRunner = { provider, budget, onPhase in
         try await provider.install(budget: budget, onPhase: onPhase)
     }, recoverVersion: @escaping @Sendable (ModexProviderSetup, String) async -> String? = { provider, path in
         await provider.installedVersionAfterTimeout(claudePath: path)
-    }) {
+    }, googleConnection: GoogleConnection = .local) {
         self.runInstall = runInstall
         self.recoverVersion = recoverVersion
+        self.googleConnection = googleConnection
     }
 
     deinit {
@@ -92,10 +106,9 @@ final class ModexDashboardProviderState: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             setupTasks[provider] = nil
             setup[provider] = state
-            await reload(claudePath: claudePath)
+            await reload(claudePath: claudePath, forceGoogleCheck: provider == .antigravity)
             if case .verified = state {
-                if provider == .antigravity { checkGoogleQuota() }
-                else { checkClaudeSignIn() }
+                if provider == .claude { checkClaudeSignIn() }
             }
         }
     }
@@ -107,14 +120,20 @@ final class ModexDashboardProviderState: ObservableObject {
             do {
                 let session = try await provider.openSignIn(executable: executable)
                 self?.signInHandoff[provider] = .active
+                let retryUntil = ProcessInfo.processInfo.systemUptime + 180
                 while session.isActive {
+                    if provider == .antigravity, ProcessInfo.processInfo.systemUptime < retryUntil {
+                        self?.refreshGoogleConnection(.signIn)
+                    }
                     try await Task.sleep(for: .seconds(1))
                 }
                 guard let self, !Task.isCancelled else { return }
                 signInHandoff[provider] = .ended
                 signInTasks[provider] = nil
-                if provider == .antigravity { checkGoogleQuota() }
-                else { checkClaudeSignIn() }
+                if provider == .antigravity {
+                    await googleTask?.value
+                    if !googleQuotaVerified { refreshGoogleConnection(.reload) }
+                } else { checkClaudeSignIn() }
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 signInHandoff[provider] = .failed
@@ -127,13 +146,14 @@ final class ModexDashboardProviderState: ObservableObject {
         provider == .antigravity ? googleExecutable : claudeExecutable
     }
 
-    func reload(claudePath: String) async {
+    func reload(claudePath: String, forceGoogleCheck: Bool = false) async {
+        if forceGoogleCheck { refreshGoogleConnection(.reload) }
+        else { refreshGoogleOnReturn() }
         refreshGeneration += 1
         let generation = refreshGeneration
         await reloadClaudeDesktop()
         guard !Task.isCancelled, generation == refreshGeneration else { return }
         let readings = await Task.detached(priority: .utility) {
-            let google = AntigravityQuotaService.discoverExecutable()
             let claude = ClaudeCodeMonitor.discoverExecutable(configuredPath: claudePath)
             let desktop = (try? ModexProviderCommand.antigravity.observations(for: .desktop))?.count
             let gemini = (try? ModexProviderCommand.gemini.snapshots())?.count
@@ -141,20 +161,13 @@ final class ModexDashboardProviderState: ObservableObject {
                              FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications/Antigravity.app").path]
                 .contains(where: FileManager.default.fileExists(atPath:))
             let cliActivity = (try? ModexProviderCommand.antigravity.observations(for: .cli))?.isEmpty == false
-            return (google, claude, desktop, gemini, installed || cliActivity)
+            return (claude, desktop, gemini, installed || cliActivity)
         }.value
         guard !Task.isCancelled, generation == refreshGeneration else { return }
-        if let previous = googleExecutable, previous != readings.0 {
-            googleTask?.cancel()
-            googleQuota = nil
-            googleQuotaErrorKey = nil
-            checkingGoogle = false
-        }
-        googleExecutable = readings.0
-        desktopCount = readings.2
-        geminiProjectCount = readings.3
-        googleDesktopDetected = readings.4 || (readings.2 ?? 0) > 0
-        if let previous = claudeExecutable, previous != readings.1 {
+        desktopCount = readings.1
+        geminiProjectCount = readings.2
+        googleDesktopDetected = readings.3 || (readings.1 ?? 0) > 0
+        if let previous = claudeExecutable, previous != readings.0 {
             claudeTask?.cancel()
             claudeSignIn = nil
             claudeSignInFailed = false
@@ -162,7 +175,7 @@ final class ModexDashboardProviderState: ObservableObject {
             claudeSampleCutoff = Date()
             claudeSample = nil
         }
-        claudeExecutable = readings.1
+        claudeExecutable = readings.0
         await reloadClaudeSample()
     }
 
@@ -197,14 +210,41 @@ final class ModexDashboardProviderState: ObservableObject {
     }
 
     func checkGoogleQuota() {
-        guard let googleExecutable, !checkingGoogle else { return }
+        refreshGoogleConnection(.reload)
+    }
+
+    func refreshGoogleOnReturn() {
+        refreshGoogleConnection(signInHandoff[.antigravity] == .active && !googleQuotaVerified ? .signIn : .automatic)
+    }
+
+    @discardableResult
+    func refreshGoogleConnection(_ trigger: GoogleCheckTrigger = .automatic,
+                                 now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Task<Void, Never>? {
+        if let googleTask { return googleTask }
+        if trigger == .signIn && googleQuotaVerified { return nil }
+        let interval: TimeInterval = trigger == .signIn ? 6 : (googleQuotaVerified ? 900 : 30)
+        if trigger != .reload, let lastGoogleCheck, now - lastGoogleCheck < interval { return nil }
+        lastGoogleCheck = now
         checkingGoogle = true
-        googleTask = Task { [weak self] in
+        let task = Task { [weak self, googleConnection] in
+            let executable = await googleConnection.discover()
+            guard !Task.isCancelled, self != nil else { return }
+            if self?.googleExecutable != executable {
+                self?.googleExecutable = executable
+                self?.googleQuota = nil
+                self?.googleQuotaErrorKey = nil
+            }
+            guard let executable else {
+                self?.checkingGoogle = false
+                self?.googleTask = nil
+                return
+            }
             let result: Result<AntigravityAccountQuota, Error>
-            do { result = .success(try await AntigravityQuotaService(executableURL: googleExecutable).fetch()) }
+            do { result = .success(try await googleConnection.fetch(executable)) }
             catch { result = .failure(error) }
             guard let self, !Task.isCancelled else { return }
             checkingGoogle = false
+            googleTask = nil
             switch result {
             case .success(let snapshot):
                 googleQuota = snapshot
@@ -213,7 +253,11 @@ final class ModexDashboardProviderState: ObservableObject {
                 googleQuotaErrorKey = ModexProviderPresentation.antigravityQuotaErrorKey(error)
             }
         }
+        googleTask = task
+        return task
     }
+
+    var googleQuotaVerified: Bool { googleQuotaErrorKey == nil && googleQuota?.buckets.isEmpty == false }
 
     func checkClaudeSignIn() {
         guard let claudeExecutable, !checkingClaude else { return }

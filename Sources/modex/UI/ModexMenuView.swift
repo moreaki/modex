@@ -21,7 +21,6 @@ struct ModexMenuView: View {
     @State private var showingProviders = false
     @State private var provider = ModexDashboardProvider.codex
     @State private var configurationDestination: ConfigurationDestination?
-    @State private var providerRefresh = 0
     @State private var footerHint: String?
 
     private enum ConfigurationDestination: String, Identifiable {
@@ -53,7 +52,7 @@ struct ModexMenuView: View {
         .foregroundStyle(palette.text)
         .environment(\.modexPalette, palette)
         .environment(\.colorScheme, effectiveColorScheme)
-        .task(id: "\(model.settings.claudeExecutablePath)\n\(providerRefresh)") {
+        .task(id: model.settings.claudeExecutablePath) {
             await model.dashboardProviders.reload(claudePath: model.settings.claudeExecutablePath)
         }
         .task(id: provider) {
@@ -231,7 +230,8 @@ struct ModexMenuView: View {
 
     private func refreshDashboard() {
         onRefresh()
-        providerRefresh += 1
+        providers.checkGoogleQuota()
+        Task { await providers.reload(claudePath: model.settings.claudeExecutablePath) }
     }
 
     private var settingsBinding: Binding<ModexAppSettings> {

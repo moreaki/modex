@@ -34,6 +34,10 @@ struct ModexDashboardOverview: View {
                 .id(selection)
             }
         }
+        .onAppear { providers.refreshGoogleOnReturn() }
+        .onChange(of: selection) { _, provider in
+            if provider == .google { providers.refreshGoogleOnReturn() }
+        }
     }
 
     private func providerEntry(_ provider: ModexDashboardProvider, at date: Date) -> some View {
@@ -65,7 +69,7 @@ struct ModexDashboardOverview: View {
     }
 
     private enum Indicator {
-        case local, missing, verified, setup, stale, unavailable, failed
+        case local, missing, verified, setup, stale, unavailable, failed, checking
 
         var key: String {
             switch self {
@@ -76,6 +80,7 @@ struct ModexDashboardOverview: View {
             case .stale: "stale"
             case .unavailable: "unavailable"
             case .failed: "failed"
+            case .checking: "checking"
             }
         }
 
@@ -87,6 +92,7 @@ struct ModexDashboardOverview: View {
             case .setup, .stale: "exclamationmark.triangle.fill"
             case .unavailable: "clock.badge.questionmark"
             case .failed: "xmark.octagon.fill"
+            case .checking: "clock"
             }
         }
     }
@@ -104,7 +110,7 @@ struct ModexDashboardOverview: View {
             .foregroundStyle(indicatorColor(state))
             .frame(width: 23, height: 30)
             .contentShape(Rectangle())
-        if state == .local || state == .verified {
+        if state == .local || state == .verified || state == .checking {
             image.accessibilityLabel(Text(label)).help(label)
         } else {
             Button { onSettings(provider) } label: { image }
@@ -120,7 +126,7 @@ struct ModexDashboardOverview: View {
         case .local, .verified: .green
         case .setup, .stale: ModexTheme.noticeContextColor
         case .failed: ModexTheme.criticalContextColor
-        case .missing, .unavailable: palette.mutedText
+        case .missing, .unavailable, .checking: palette.mutedText
         }
     }
 
@@ -148,7 +154,9 @@ struct ModexDashboardOverview: View {
                 return date.timeIntervalSince(observed) < 120 ? .verified : .stale
             }
         case .google:
+            if providers.checkingGoogle && providers.googleQuota == nil { return .checking }
             if providers.googleExecutable == nil { return isLocal(provider) ? .setup : .unavailable }
+            if providers.signInHandoff[.antigravity] == .active, !providers.googleQuotaVerified { return .setup }
             if providers.googleQuotaErrorKey != nil { return providers.googleQuota == nil ? .failed : .stale }
             if providers.googleIsStale(at: date) { return .stale }
             if !ModexDashboardQuotaGroup.google(providers.googleQuota, at: date).isEmpty { return .verified }
@@ -170,8 +178,13 @@ struct ModexDashboardOverview: View {
     private func emptyKey(at date: Date) -> String {
         switch selection {
         case .codex: return "dashboard.provider.noQuota"
-        case .google: return providers.googleQuotaErrorKey
-            ?? (providers.googleQuota == nil ? "dashboard.provider.googleSetup" : "dashboard.provider.noQuota")
+        case .google:
+            if providers.checkingGoogle { return "dashboard.provider.checking" }
+            if providers.signInHandoff[.antigravity] == .active, !providers.googleQuotaVerified {
+                return "dashboard.provider.googleWaitingForSignIn"
+            }
+            if let error = providers.googleQuotaErrorKey { return error }
+            return providers.googleExecutable == nil ? "dashboard.provider.googleSetup" : "dashboard.provider.noQuota"
         case .claude:
             if providers.claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
             if !isLocal(.claude) { return "dashboard.provider.claudeMissing" }
@@ -213,7 +226,7 @@ struct ModexDashboardOverview: View {
 
     private func googleSummary(at date: Date) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            if providers.googleQuota == nil || providers.googleQuotaErrorKey != nil {
+            if !providers.checkingGoogle && !providers.googleQuotaVerified {
                 Button(ModexStrings.text("dashboard.provider.googleSettings")) { onSettings(.google) }
                     .controlSize(.small)
             }
@@ -222,7 +235,8 @@ struct ModexDashboardOverview: View {
             ModexProviderInfoButton(provider: .google, status: providerStatus(.google, at: date), setupState: providers,
                                     claudePath: model.settings.claudeExecutablePath) {
                 Text(ModexStrings.text("providers.quotaHeading")).font(.subheadline.weight(.semibold))
-                Text(providers.googleQuotaErrorKey.map(ModexStrings.text) ?? providerStatus(.google, at: date))
+                Text(providers.checkingGoogle ? ModexStrings.text("dashboard.provider.checking")
+                     : providers.googleQuotaErrorKey.map(ModexStrings.text) ?? providerStatus(.google, at: date))
                     .font(.callout)
                 if let observed = providers.googleQuota?.observedAt {
                     infoRow(providers.googleIsStale(at: date) || providers.googleQuotaErrorKey != nil ? "providers.lastObserved" : "providers.observed",

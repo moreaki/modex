@@ -91,8 +91,10 @@ provider settings. Modex runs the vendor install after confirmation and checks
 the resulting executable's version. The installation window shows the current
 step, a time limit, and the final result. Reopen it from the dashboard's
 download icon if you close it while installation continues. **Sign in** opens the provider's own CLI
-in Terminal. Finish in Terminal or its browser window, then use **Check quota**
-or **Check sign-in** in Modex. No credentials are passed through Modex. Claude
+in Terminal. Finish in Terminal or its browser window. Modex checks Antigravity
+quota automatically at launch, on dashboard refresh, and during sign-in.
+**Check quota** and **Check sign-in** are available as manual fallbacks.
+No credentials are passed through Modex. Claude
 usage capture is a separate opt-in and is not enabled during installation.
 **Open Detail** opens the selected provider's detail view. In **Settings →
 Appearance**, choose Grayscale or Colorful quota bars, independently of the

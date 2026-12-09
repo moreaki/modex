@@ -647,7 +647,9 @@
 "dashboard.provider.failed" = "Falló la comprobación de conexión";
 "dashboard.provider.localQuota" = "Cuota de los registros locales";
 "dashboard.provider.noQuota" = "No se ha informado de ninguna cuota vigente.";
-"dashboard.provider.googleSetup" = "Comprueba la cuota de la CLI de Antigravity en los ajustes de Google.";
+"dashboard.provider.googleSetup" = "Instala la CLI de Antigravity en los ajustes de Google para ver la cuota de tu cuenta.";
+"dashboard.provider.checking" = "Comprobando la cuota de Antigravity…";
+"dashboard.provider.googleWaitingForSignIn" = "Esperando a que termine el inicio de sesión en Antigravity.";
 "dashboard.provider.googleSettings" = "Ajustes de Google";
 "dashboard.provider.claudeSettings" = "Ajustes de Claude";
 "dashboard.provider.claudeMissing" = "No se encontró Claude Code.";

@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct ModexDesktopApplication: App {
     @StateObject private var controller = ModexApplicationController()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         MenuBarExtra {
@@ -28,10 +29,14 @@ struct ModexDesktopApplication: App {
             ModexMenuBarLabel(model: controller.model)
                 .task {
                     controller.start()
+                    controller.model.dashboardProviders.refreshGoogleConnection()
                     await controller.model.dashboardProviders.reloadClaudeDesktop()
                 }
         }
         .menuBarExtraStyle(.window)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { controller.model.dashboardProviders.refreshGoogleOnReturn() }
+        }
 
         Window(ModexStrings.text("detail.title"), id: ModexWindowID.threadDetail) {
             ModexThreadDetailWindow(
