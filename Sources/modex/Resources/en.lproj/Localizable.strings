@@ -725,3 +725,8 @@
 "providers.setup.quotaNotVerified" = "Quota connection not yet verified.";
 "providers.versions.openCLI" = "Open %@";
 "providers.versions.openFailed" = "Couldn’t open this CLI in a terminal.";
+"config.terminalApp.section" = "CLI and sign-in";
+"config.terminalApp.title" = "Terminal app";
+"config.terminalApp.help" = "Used when opening a provider CLI or signing in.";
+"config.terminalApp.iTerm2" = "iTerm2";
+"config.terminalApp.terminal" = "Terminal";

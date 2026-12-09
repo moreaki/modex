@@ -57,6 +57,17 @@ struct ModexDesktopApplication: App {
     }
 }
 
+private struct ModexTerminalAppKey: EnvironmentKey {
+    static let defaultValue = ModexTerminalApp.iTerm2
+}
+
+extension EnvironmentValues {
+    var modexTerminalApp: ModexTerminalApp {
+        get { self[ModexTerminalAppKey.self] }
+        set { self[ModexTerminalAppKey.self] = newValue }
+    }
+}
+
 enum ModexWindowID {
     static let threadDetail = "thread-detail"
     static let providerInstallation = "provider-installation"

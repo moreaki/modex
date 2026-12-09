@@ -73,9 +73,38 @@ import Testing
         return app == "com.apple.Terminal"
     }
     #expect(attempts == ["com.googlecode.iterm2", "com.apple.Terminal"])
+    attempts.removeAll()
+    try ModexTerminalLauncher.open(file, preferredApp: .terminal) { app, _ in
+        attempts.append(app)
+        return app == "com.apple.Terminal"
+    }
+    #expect(attempts == ["com.apple.Terminal"])
+    attempts.removeAll()
+    try ModexTerminalLauncher.open(file, preferredApp: .terminal) { app, _ in
+        attempts.append(app)
+        return app == "com.googlecode.iterm2"
+    }
+    #expect(attempts == ["com.apple.Terminal", "com.googlecode.iterm2"])
     #expect(throws: ModexTerminalLauncher.Failure.self) {
         try ModexTerminalLauncher.open(file) { _, _ in false }
     }
+}
+
+@MainActor
+@Test func terminalAppPreferenceDefaultsToITerm2AndPersistsAnExplicitSelection() throws {
+    let suite = "ModexTerminalAppTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = ModexSettingsStore(defaults: defaults)
+    var settings = store.load()
+    #expect(settings.terminalApp == .iTerm2)
+    settings.terminalApp = .terminal
+    settings.refreshIntervalSeconds = 30
+    store.save(settings)
+    #expect(store.load().terminalApp == .terminal)
+    #expect(store.load().refreshIntervalSeconds == 30)
+    defaults.set("unsupported", forKey: "terminalApp")
+    #expect(store.load().terminalApp == .iTerm2)
 }
 
 @Test func installationDeadlineDoesNotResetBetweenPhases() throws {

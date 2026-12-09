@@ -725,3 +725,8 @@
 "providers.setup.quotaNotVerified" = "Connessione alla quota non ancora verificata.";
 "providers.versions.openCLI" = "Apri %@";
 "providers.versions.openFailed" = "Impossibile aprire questa CLI in un terminale.";
+"config.terminalApp.section" = "CLI e accesso";
+"config.terminalApp.title" = "App del terminale";
+"config.terminalApp.help" = "Usata per aprire la CLI di un fornitore o per accedere.";
+"config.terminalApp.iTerm2" = "iTerm2";
+"config.terminalApp.terminal" = "Terminale";

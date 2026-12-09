@@ -63,6 +63,7 @@ struct ModexProviderInstallationWindow: View {
         .background(palette.background)
         .foregroundStyle(palette.text)
         .environment(\.modexPalette, palette)
+        .environment(\.modexTerminalApp, model.settings.terminalApp)
         .preferredColorScheme(model.settings.colorTheme == .black ? .dark : nil)
     }
 

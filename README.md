@@ -88,6 +88,7 @@ separately from account or quota status. The Codex popover also retains spend
 controls, the exact credit balance, and individual reset credit expirations.
 Use the open icon beside an installed CLI to launch that exact executable.
 Modex prefers iTerm2 for CLI launches and sign-in, with Terminal as fallback.
+When both are installed, choose your preference in **Settings → General → Terminal app**.
 For Antigravity CLI or Claude Code, use **Install** in the info popover or
 provider settings. Modex runs the vendor install after confirmation and checks
 the resulting executable's version. The installation window shows the current

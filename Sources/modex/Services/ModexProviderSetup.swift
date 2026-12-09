@@ -80,8 +80,9 @@ enum ModexProviderSetup: String, Sendable {
         return version
     }
 
-    func openSignIn(executable: URL) async throws -> ModexTerminalLauncher.Session {
-        try await ModexTerminalLauncher.launch(executable: executable, mode: self == .claude ? .claudeSignIn : .signIn)
+    func openSignIn(executable: URL, preferredApp: ModexTerminalApp) async throws -> ModexTerminalLauncher.Session {
+        try await ModexTerminalLauncher.launch(executable: executable, mode: self == .claude ? .claudeSignIn : .signIn,
+                                               preferredApp: preferredApp)
     }
 
     private static func privateDirectory(in parent: URL) throws -> URL {

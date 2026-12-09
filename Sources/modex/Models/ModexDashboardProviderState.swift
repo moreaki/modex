@@ -113,12 +113,12 @@ final class ModexDashboardProviderState: ObservableObject {
         }
     }
 
-    func openSignIn(_ provider: ModexProviderSetup) {
+    func openSignIn(_ provider: ModexProviderSetup, preferredApp: ModexTerminalApp) {
         guard setupTasks[provider] == nil, signInTasks[provider] == nil, let executable = executable(for: provider) else { return }
         signInHandoff[provider] = .opening
         signInTasks[provider] = Task { [weak self] in
             do {
-                let session = try await provider.openSignIn(executable: executable)
+                let session = try await provider.openSignIn(executable: executable, preferredApp: preferredApp)
                 self?.signInHandoff[provider] = .active
                 let retryUntil = ProcessInfo.processInfo.systemUptime + 180
                 while session.isActive {

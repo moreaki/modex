@@ -725,3 +725,8 @@
 "providers.setup.quotaNotVerified" = "Kontingentverbindung noch nicht geprüft.";
 "providers.versions.openCLI" = "%@ öffnen";
 "providers.versions.openFailed" = "Die CLI konnte nicht im Terminal geöffnet werden.";
+"config.terminalApp.section" = "CLI und Anmeldung";
+"config.terminalApp.title" = "Terminal-App";
+"config.terminalApp.help" = "Wird beim Öffnen einer Anbieter-CLI oder bei der Anmeldung verwendet.";
+"config.terminalApp.iTerm2" = "iTerm2";
+"config.terminalApp.terminal" = "Terminal";

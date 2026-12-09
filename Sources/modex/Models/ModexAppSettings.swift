@@ -292,6 +292,7 @@ struct ModexAppSettings: Equatable, Sendable {
     var contextThresholds: ModexContextThresholds
     var colorTheme: ModexColorTheme
     var dashboardStyle: ModexDashboardStyle
+    var terminalApp: ModexTerminalApp
     var claudeExecutablePath: String
     var language: ModexLanguage
     var intelligence: ModexIntelligenceSettings
@@ -306,6 +307,7 @@ struct ModexAppSettings: Equatable, Sendable {
         contextThresholds: .default,
         colorTheme: .system,
         dashboardStyle: .grayscale,
+        terminalApp: .iTerm2,
         claudeExecutablePath: "",
         language: .system,
         intelligence: .default,
@@ -336,6 +338,7 @@ struct ModexAppSettings: Equatable, Sendable {
             contextThresholds: contextThresholds.normalized(),
             colorTheme: colorTheme,
             dashboardStyle: dashboardStyle,
+            terminalApp: terminalApp,
             claudeExecutablePath: claudeExecutablePath.trimmingCharacters(in: .whitespacesAndNewlines),
             language: language,
             intelligence: intelligence.normalized(),
@@ -357,6 +360,7 @@ final class ModexSettingsStore {
         static let redPercent = "contextRedPercent"
         static let colorTheme = "colorTheme"
         static let dashboardStyle = "dashboardStyle"
+        static let terminalApp = "terminalApp"
         static let claudeExecutablePath = "claudeExecutablePath"
         static let language = ModexStrings.languagePreferenceDefaultsKey
         static let intelligenceEnabled = "intelligenceEnabled"
@@ -416,6 +420,8 @@ final class ModexSettingsStore {
             colorTheme: colorTheme(forKey: Key.colorTheme, defaultValue: defaults.colorTheme),
             dashboardStyle: self.defaults.string(forKey: Key.dashboardStyle)
                 .flatMap(ModexDashboardStyle.init(rawValue:)) ?? defaults.dashboardStyle,
+            terminalApp: self.defaults.string(forKey: Key.terminalApp)
+                .flatMap(ModexTerminalApp.init(rawValue:)) ?? defaults.terminalApp,
             claudeExecutablePath: string(forKey: Key.claudeExecutablePath, defaultValue: defaults.claudeExecutablePath),
             language: language(forKey: Key.language, defaultValue: defaults.language),
             intelligence: ModexIntelligenceSettings(
@@ -488,6 +494,7 @@ final class ModexSettingsStore {
         defaults.set(settings.contextThresholds.redPercent, forKey: Key.redPercent)
         defaults.set(settings.colorTheme.rawValue, forKey: Key.colorTheme)
         defaults.set(settings.dashboardStyle.rawValue, forKey: Key.dashboardStyle)
+        defaults.set(settings.terminalApp.rawValue, forKey: Key.terminalApp)
         defaults.set(settings.claudeExecutablePath, forKey: Key.claudeExecutablePath)
         defaults.set(settings.language.rawValue, forKey: Key.language)
         defaults.set(settings.intelligence.enabled, forKey: Key.intelligenceEnabled)

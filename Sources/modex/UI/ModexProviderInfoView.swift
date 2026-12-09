@@ -7,6 +7,7 @@ struct ModexInstalledVersionsView: View {
     var setupState: ModexDashboardProviderState?
 
     @Environment(\.modexPalette) private var palette
+    @Environment(\.modexTerminalApp) private var terminalApp
     @State private var rows: [ModexInstalledVersion]?
     @State private var launchingRowID: String?
     @State private var failedRowID: String?
@@ -63,7 +64,7 @@ struct ModexInstalledVersionsView: View {
             failedRowID = nil
             Task {
                 defer { launchingRowID = nil }
-                do { _ = try await ModexTerminalLauncher.launch(executable: executable) }
+                do { _ = try await ModexTerminalLauncher.launch(executable: executable, preferredApp: terminalApp) }
                 catch { failedRowID = row.id }
             }
         } label: {

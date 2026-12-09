@@ -51,6 +51,7 @@ struct ModexMenuView: View {
         .background(palette.background)
         .foregroundStyle(palette.text)
         .environment(\.modexPalette, palette)
+        .environment(\.modexTerminalApp, model.settings.terminalApp)
         .environment(\.colorScheme, effectiveColorScheme)
         .task(id: model.settings.claudeExecutablePath) {
             await model.dashboardProviders.reload(claudePath: model.settings.claudeExecutablePath)
@@ -352,6 +353,7 @@ struct ModexThreadDetailWindow: View {
         .background(palette.background)
         .foregroundStyle(palette.text)
         .environment(\.modexPalette, palette)
+        .environment(\.modexTerminalApp, model.settings.terminalApp)
         .environment(\.colorScheme, effectiveColorScheme)
         .onChange(of: selectedScope) { _, _ in
             selectedProject = .all
@@ -3710,6 +3712,7 @@ private struct ConfigurationView: View {
     let onFlushAgentInsightCache: () -> Void
     @Environment(\.modexPalette) private var palette
     @State private var selectedSection = 0
+    @State private var installedTerminalApps: Set<ModexTerminalApp> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -3774,10 +3777,29 @@ private struct ConfigurationView: View {
         .onAppear {
             selectedSection = initialSection
         }
+        .task {
+            let installed = await ModexTerminalApp.installed()
+            if !Task.isCancelled { installedTerminalApps = installed }
+        }
     }
 
     private var generalSettings: some View {
         VStack(alignment: .leading, spacing: 20) {
+            if installedTerminalApps.isSuperset(of: ModexTerminalApp.allCases) {
+                settingsSection(title: ModexStrings.text("config.terminalApp.section"), symbol: "terminal", tint: .teal) {
+                    settingsRow(icon: "arrow.up.right.square", tint: .teal,
+                                title: ModexStrings.text("config.terminalApp.title"),
+                                detail: ModexStrings.text("config.terminalApp.help")) {
+                        PaletteSegmentedControl(
+                            options: ModexTerminalApp.allCases.map {
+                                PaletteSegmentedOption(value: $0, title: ModexStrings.text($0.titleKey))
+                            }, selection: $settings.terminalApp
+                        )
+                        .frame(width: 200)
+                        .accessibilityLabel(Text(ModexStrings.text("config.terminalApp.title")))
+                    }
+                }
+            }
             settingsSection(
                 title: ModexStrings.text("config.monitoringSection"),
                 symbol: "waveform.path.ecg.rectangle",

@@ -725,3 +725,8 @@
 "providers.setup.quotaNotVerified" = "Aún no se ha verificado la conexión de cuota.";
 "providers.versions.openCLI" = "Abrir %@";
 "providers.versions.openFailed" = "No se pudo abrir esta CLI en una terminal.";
+"config.terminalApp.section" = "CLI e inicio de sesión";
+"config.terminalApp.title" = "Aplicación de terminal";
+"config.terminalApp.help" = "Se usa al abrir la CLI de un proveedor o al iniciar sesión.";
+"config.terminalApp.iTerm2" = "iTerm2";
+"config.terminalApp.terminal" = "Terminal";

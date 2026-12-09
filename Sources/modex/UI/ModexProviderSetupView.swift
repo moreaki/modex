@@ -8,6 +8,7 @@ struct ModexProviderSetupView: View {
     var showMessage = true
     @Environment(\.openWindow) private var openWindow
     @Environment(\.modexPalette) private var palette
+    @Environment(\.modexTerminalApp) private var terminalApp
 
     private var status: ModexDashboardProviderState.SetupState? { state.setup[provider] }
     private var installed: Bool { state.executable(for: provider) != nil }
@@ -26,7 +27,7 @@ struct ModexProviderSetupView: View {
                 if status?.busy == true || checking || handoff == .opening { ProgressView().controlSize(.small) }
                 if installed && status?.busy != true {
                     if !connected && handoff != .opening && handoff != .active {
-                        Button { state.openSignIn(provider) } label: {
+                        Button { state.openSignIn(provider, preferredApp: terminalApp) } label: {
                             Label(ModexStrings.text("providers.setup.signIn"), systemImage: "arrow.up.right.square")
                         }
                         .disabled(checking)
