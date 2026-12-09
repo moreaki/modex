@@ -187,22 +187,6 @@ struct ModexDashboardOverview: View {
                 metric("dashboard.provider.localTokens", summary.map { compact($0.totalTokens) })
                 lifetimeTokensMetric
             }
-            if let percent = summary?.contextUsagePercent, percent >= model.settings.contextThresholds.yellowPercent {
-                HStack {
-                    Label {
-                        Text(ModexStrings.text("dashboard.provider.context"))
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(ModexTheme.contextColor(for: percent, thresholds: model.settings.contextThresholds))
-                    }
-                    Spacer()
-                    Text(ModexStrings.format("dashboard.provider.contextUsed", Int(percent.rounded())))
-                        .monospacedDigit()
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(palette.text)
-                .padding(7)
-            }
             CodexAccountMetadataView(metadata: model.codexMetadata, isRefreshing: model.isRefreshing, compact: true)
         }
     }
@@ -284,8 +268,10 @@ struct ModexDashboardQuotaView: View {
 
     @Environment(\.modexPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedID: String?
     @State private var hovering = false
+    @State private var hoveredRowID: String?
     @FocusState private var groupControlFocused: Bool
 
     private var group: ModexDashboardQuotaGroup? {
@@ -300,7 +286,7 @@ struct ModexDashboardQuotaView: View {
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
                         .help(group.name)
-                    Spacer(minLength: 4)
+                    quotaHoverLabel(group.rows.first { $0.id == hoveredRowID }?.label)
                     if groups.count > 1 {
                         Menu {
                             Picker(ModexStrings.text("dashboard.provider.quotaGroup"), selection: Binding(
@@ -330,17 +316,43 @@ struct ModexDashboardQuotaView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .onHover { hovering = $0 }
+        .onHover { inside in
+            hovering = inside
+            if !inside { hoveredRowID = nil }
+        }
+        .onChange(of: group?.id) { _, _ in hoveredRowID = nil }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { hoveredRowID = nil }
+        }
+        .onDisappear { hoveredRowID = nil }
+    }
+
+    private func quotaHoverLabel(_ label: String?) -> some View {
+        Color.clear.overlay(alignment: .leading) {
+            Text(label ?? "")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(palette.secondaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .frame(minWidth: 100, maxWidth: .infinity)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func quotaRow(_ row: ModexDashboardQuotaGroup.Row) -> some View {
         HStack(spacing: 8) {
             Image(systemName: windowSymbol(row.window))
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(palette.secondaryText)
+                .foregroundStyle(hoveredRowID == row.id ? palette.text : palette.secondaryText)
                 .frame(width: 22, height: 18)
+                .background(hoveredRowID == row.id ? palette.surfaceHighlight : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 4))
                 .contentShape(Rectangle())
-                .help(row.label)
+                .onHover { inside in
+                    if inside { hoveredRowID = row.id }
+                    else if hoveredRowID == row.id { hoveredRowID = nil }
+                }
                 .accessibilityLabel(Text(row.label))
             ModexDashboardQuotaBar(percent: row.percent, color: fill(row.percent))
                 .frame(height: 8)

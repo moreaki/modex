@@ -656,7 +656,6 @@
 "dashboard.provider.claudeDesktopSetup" = "Für Nutzungsdaten Claude Code installieren und die Statuszeile einrichten.";
 "dashboard.provider.quotaGroup" = "Kontingentgruppe";
 "dashboard.provider.localTokens" = "Lokale Tokens";
-"dashboard.provider.context" = "Höchste Kontextauslastung";
 "dashboard.provider.contextUsed" = "%d%% belegt";
 "dashboard.provider.sessions" = "%d zuletzt";
 "dashboard.provider.imports" = "%d importiert";

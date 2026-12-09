@@ -656,7 +656,6 @@
 "dashboard.provider.claudeDesktopSetup" = "Installez Claude Code et configurez sa ligne d’état pour obtenir les données d’utilisation.";
 "dashboard.provider.quotaGroup" = "Groupe de quotas";
 "dashboard.provider.localTokens" = "Jetons locaux";
-"dashboard.provider.context" = "Contexte le plus utilisé";
 "dashboard.provider.contextUsed" = "%d %% utilisés";
 "dashboard.provider.sessions" = "%d récentes";
 "dashboard.provider.imports" = "%d importés";

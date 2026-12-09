@@ -656,7 +656,6 @@
 "dashboard.provider.claudeDesktopSetup" = "Installa Claude Code e configura la sua riga di stato per ottenere i dati di utilizzo.";
 "dashboard.provider.quotaGroup" = "Gruppo di quote";
 "dashboard.provider.localTokens" = "Token locali";
-"dashboard.provider.context" = "Utilizzo massimo del contesto";
 "dashboard.provider.contextUsed" = "%d%% utilizzato";
 "dashboard.provider.sessions" = "%d recenti";
 "dashboard.provider.imports" = "%d importati";

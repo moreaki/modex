@@ -656,7 +656,6 @@
 "dashboard.provider.claudeDesktopSetup" = "Install Claude Code and configure its status line for usage data.";
 "dashboard.provider.quotaGroup" = "Quota group";
 "dashboard.provider.localTokens" = "Local tokens";
-"dashboard.provider.context" = "Highest thread context";
 "dashboard.provider.contextUsed" = "%d%% used";
 "dashboard.provider.sessions" = "%d recent";
 "dashboard.provider.imports" = "%d imported";
