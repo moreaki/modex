@@ -703,8 +703,8 @@
 "providers.setup.verificationFailed" = "Modex non ha potuto verificare l’installazione. Controlla la versione installata o apri la guida del fornitore.";
 "providers.setup.signIn" = "Accedi";
 "providers.setup.openingTerminal" = "Apertura di Terminale…";
-"providers.setup.signInOpened" = "Completa l’accesso in Terminale o nel browser che si apre, poi torna qui e verifica la connessione.";
-"providers.setup.terminalFailed" = "Modex non ha potuto aprire Terminale.";
+"providers.setup.signInOpened" = "Completa l’accesso nel terminale o nel browser, poi torna in Modex.";
+"providers.setup.terminalFailed" = "Modex non ha potuto aprire un terminale.";
 "providers.setup.customPath" = "Cancella il percorso personalizzato dell’eseguibile per usare l’installazione predefinita.";
 "providers.setup.guide" = "Guida del fornitore";
 "providers.setup.signedOut" = "Non connesso";
@@ -723,3 +723,5 @@
 "providers.setup.checkingConnection" = "Verifica della connessione…";
 "providers.setup.quotaVerified" = "Connesso. Quota verificata.";
 "providers.setup.quotaNotVerified" = "Connessione alla quota non ancora verificata.";
+"providers.versions.openCLI" = "Apri %@";
+"providers.versions.openFailed" = "Impossibile aprire questa CLI in un terminale.";

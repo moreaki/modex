@@ -703,8 +703,8 @@
 "providers.setup.verificationFailed" = "Modex konnte die Installation nicht prüfen. Überprüfe die installierte Version oder öffne die Anleitung des Anbieters.";
 "providers.setup.signIn" = "Anmelden";
 "providers.setup.openingTerminal" = "Terminal wird geöffnet…";
-"providers.setup.signInOpened" = "Schließe die Anmeldung im Terminal oder im geöffneten Browser ab und prüfe anschließend hier die Verbindung.";
-"providers.setup.terminalFailed" = "Modex konnte das Terminal nicht öffnen.";
+"providers.setup.signInOpened" = "Schließe die Anmeldung im Terminal oder Browser ab und kehre zu Modex zurück.";
+"providers.setup.terminalFailed" = "Modex konnte kein Terminal öffnen.";
 "providers.setup.customPath" = "Entferne den benutzerdefinierten Programmpfad, um die Standardinstallation zu verwenden.";
 "providers.setup.guide" = "Anleitung des Anbieters";
 "providers.setup.signedOut" = "Abgemeldet";
@@ -723,3 +723,5 @@
 "providers.setup.checkingConnection" = "Verbindung wird geprüft…";
 "providers.setup.quotaVerified" = "Verbunden. Kontingent geprüft.";
 "providers.setup.quotaNotVerified" = "Kontingentverbindung noch nicht geprüft.";
+"providers.versions.openCLI" = "%@ öffnen";
+"providers.versions.openFailed" = "Die CLI konnte nicht im Terminal geöffnet werden.";

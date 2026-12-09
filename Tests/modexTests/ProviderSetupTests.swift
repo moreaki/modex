@@ -36,10 +36,12 @@ import Testing
     try Data("#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\"\n".utf8).write(to: executable)
     try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
 
-    for (provider, expected) in [(ModexProviderSetup.antigravity, "0\n"), (.claude, "2\nauth\nlogin\n")] {
-        let launcher = folder.appending(path: "\(provider.rawValue).command")
-        let pidFile = folder.appending(path: "\(provider.rawValue).pid")
-        try Data(provider.signInScript(executable: executable, directory: folder, pidFile: pidFile).utf8).write(to: launcher)
+    let cases: [(ModexTerminalLauncher.Mode, String)] = [(.interactive, "0\n"), (.signIn, "0\n"), (.claudeSignIn, "2\nauth\nlogin\n")]
+    for (mode, expected) in cases {
+        let launcher = folder.appending(path: "provider.command")
+        let pidFile = folder.appending(path: "provider.pid")
+        try Data(ModexTerminalLauncher.script(executable: executable, directory: folder, pidFile: pidFile, mode: mode).utf8)
+            .write(to: launcher)
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = [launcher.path]
@@ -51,6 +53,28 @@ import Testing
         #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == expected)
         #expect(!files.fileExists(atPath: launcher.path))
         #expect(!files.fileExists(atPath: pidFile.path))
+    }
+}
+
+@Test func providerTerminalLauncherPrefersITerm2AndFallsBackToTerminal() throws {
+    let file = URL(filePath: "/fixture/Modex CLI.command")
+    var attempts: [String] = []
+    try ModexTerminalLauncher.open(file) { app, url in
+        #expect(url == file)
+        attempts.append(app)
+        return true
+    }
+    #expect(attempts == ["com.googlecode.iterm2"])
+
+    attempts.removeAll()
+    try ModexTerminalLauncher.open(file) { app, url in
+        #expect(url == file)
+        attempts.append(app)
+        return app == "com.apple.Terminal"
+    }
+    #expect(attempts == ["com.googlecode.iterm2", "com.apple.Terminal"])
+    #expect(throws: ModexTerminalLauncher.Failure.self) {
+        try ModexTerminalLauncher.open(file) { _, _ in false }
     }
 }
 

@@ -86,12 +86,14 @@ tokens in local threads from lifetime tokens reported by the signed-in account.
 The provider info popover lists locally installed CLI and desktop versions
 separately from account or quota status. The Codex popover also retains spend
 controls, the exact credit balance, and individual reset credit expirations.
+Use the open icon beside an installed CLI to launch that exact executable.
+Modex prefers iTerm2 for CLI launches and sign-in, with Terminal as fallback.
 For Antigravity CLI or Claude Code, use **Install** in the info popover or
 provider settings. Modex runs the vendor install after confirmation and checks
 the resulting executable's version. The installation window shows the current
 step, a time limit, and the final result. Reopen it from the dashboard's
-download icon if you close it while installation continues. **Sign in** opens the provider's own CLI
-in Terminal. Finish in Terminal or its browser window. Modex checks Antigravity
+download icon if you close it while installation continues. **Sign in** opens the provider's own CLI.
+Finish in the terminal or the browser window it opens. Modex checks Antigravity
 quota automatically at launch, on dashboard refresh, and during sign-in.
 **Check quota** and **Check sign-in** are available as manual fallbacks.
 No credentials are passed through Modex. Claude

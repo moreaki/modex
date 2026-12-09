@@ -9,6 +9,7 @@ struct ModexInstalledVersion: Identifiable, Sendable {
     let sourceKey: String?
     let isDesktop: Bool
     let state: State
+    var executable: URL? = nil
 }
 
 enum ModexInstalledVersions {
@@ -48,12 +49,13 @@ enum ModexInstalledVersions {
         case .commandLine: "config.intelligenceExecutableCommandLine"
         case .custom: "config.intelligenceExecutableCustom"
         }
-        return .init(id: id, nameKey: "providers.versions.codexCLI", sourceKey: sourceKey, isDesktop: false, state: state)
+        return .init(id: id, nameKey: "providers.versions.codexCLI", sourceKey: sourceKey, isDesktop: false, state: state,
+                     executable: URL(filePath: id))
     }
 
     private static func cli(_ name: String, source: String?, executable: URL?) -> ModexInstalledVersion {
         let state = executable.map { ModexCLIVersion.read($0).map(ModexInstalledVersion.State.reported) ?? .unavailable } ?? .notDetected
-        return .init(id: name, nameKey: name, sourceKey: source, isDesktop: false, state: state)
+        return .init(id: name, nameKey: name, sourceKey: source, isDesktop: false, state: state, executable: executable)
     }
 
     private static func desktop(_ application: ModexProviderDesktopDiscovery, name: String) -> ModexInstalledVersion {

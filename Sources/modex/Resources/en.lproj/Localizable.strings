@@ -703,8 +703,8 @@
 "providers.setup.verificationFailed" = "Modex couldn’t verify the installation. Check the installed version or open the vendor’s setup guide.";
 "providers.setup.signIn" = "Sign in";
 "providers.setup.openingTerminal" = "Opening Terminal…";
-"providers.setup.signInOpened" = "Complete sign-in in Terminal or in the browser it opens, then return here and check the connection.";
-"providers.setup.terminalFailed" = "Modex couldn’t open Terminal.";
+"providers.setup.signInOpened" = "Complete sign-in in the terminal or browser, then return to Modex.";
+"providers.setup.terminalFailed" = "Modex couldn’t open a terminal.";
 "providers.setup.customPath" = "Clear the custom executable path to use the default installation.";
 "providers.setup.guide" = "Vendor setup guide";
 "providers.setup.signedOut" = "Signed out";
@@ -723,3 +723,5 @@
 "providers.setup.checkingConnection" = "Checking the connection…";
 "providers.setup.quotaVerified" = "Connected. Quota verified.";
 "providers.setup.quotaNotVerified" = "Quota connection not yet verified.";
+"providers.versions.openCLI" = "Open %@";
+"providers.versions.openFailed" = "Couldn’t open this CLI in a terminal.";

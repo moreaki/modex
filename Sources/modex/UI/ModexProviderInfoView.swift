@@ -8,6 +8,8 @@ struct ModexInstalledVersionsView: View {
 
     @Environment(\.modexPalette) private var palette
     @State private var rows: [ModexInstalledVersion]?
+    @State private var launchingRowID: String?
+    @State private var failedRowID: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -23,11 +25,19 @@ struct ModexInstalledVersionsView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        version(row.state)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: 180, alignment: .trailing)
+                        HStack(spacing: 8) {
+                            version(row.state)
+                                .multilineTextAlignment(.trailing)
+                            if let executable = row.executable {
+                                launchButton(row, executable: executable)
+                            }
+                        }
+                        .frame(maxWidth: 188, alignment: .trailing)
                     }
-                    .accessibilityElement(children: .combine)
+                    if failedRowID == row.id {
+                        Text(ModexStrings.text("providers.versions.openFailed"))
+                            .font(.caption).foregroundStyle(palette.secondaryText)
+                    }
                     if let setupState, let target = setupTarget, target.titleKey == row.nameKey {
                         ModexProviderSetupView(provider: target, state: setupState, claudePath: claudePath)
                     }
@@ -42,6 +52,31 @@ struct ModexInstalledVersionsView: View {
             guard !Task.isCancelled else { return }
             rows = inventory
         }
+    }
+
+    private func launchButton(_ row: ModexInstalledVersion, executable: URL) -> some View {
+        let name = ModexStrings.text(row.nameKey)
+        let label = ModexStrings.format("providers.versions.openCLI", name)
+        return Button {
+            guard launchingRowID == nil else { return }
+            launchingRowID = row.id
+            failedRowID = nil
+            Task {
+                defer { launchingRowID = nil }
+                do { _ = try await ModexTerminalLauncher.launch(executable: executable) }
+                catch { failedRowID = row.id }
+            }
+        } label: {
+            Group {
+                if launchingRowID == row.id { ProgressView().controlSize(.small) }
+                else { Image(systemName: "arrow.up.right.square") }
+            }
+            .frame(width: 18, height: 18)
+        }
+        .controlSize(.small)
+        .disabled(launchingRowID != nil)
+        .help(label)
+        .accessibilityLabel(Text(label))
     }
 
     private var setupTarget: ModexProviderSetup? {
