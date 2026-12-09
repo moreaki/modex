@@ -74,7 +74,7 @@ final class ModexDashboardProviderState: ObservableObject {
         claudeDesktopRefreshGeneration += 1
         let generation = claudeDesktopRefreshGeneration
         let detected = await Task.detached(priority: .utility) {
-            ModexClaudeDesktopDiscovery.isInstalled()
+            ModexProviderDesktopDiscovery.claude.installation() != nil
         }.value
         guard !Task.isCancelled, generation == claudeDesktopRefreshGeneration else { return }
         if claudeDesktopDetected != detected { claudeDesktopDetected = detected }

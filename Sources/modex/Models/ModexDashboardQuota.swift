@@ -1,7 +1,7 @@
 import Foundation
 import ModexCore
 
-enum ModexDashboardProvider: String, CaseIterable, Identifiable {
+enum ModexDashboardProvider: String, CaseIterable, Identifiable, Sendable {
     case codex, google, claude
 
     var id: Self { self }

@@ -678,3 +678,16 @@
 "dashboard.provider.captureHelp" = "Füge den Empfänger zum Statuszeilenbefehl von Claude Code hinzu. Bei einem eigenen Befehl leite dasselbe JSON an beide Befehle weiter und behalte seine Ausgabe bei.";
 "dashboard.provider.captureDocs" = "Anleitung zur Statuszeile von Claude Code";
 "dashboard.provider.claudeUsage" = "Claude-Nutzung und Modelllimits";
+"providers.versions.heading" = "Installierte Versionen";
+"providers.versions.info" = "Informationen zu %@";
+"providers.versions.notDetected" = "Nicht erkannt";
+"providers.versions.unavailable" = "Version nicht verfügbar";
+"providers.versions.codexCLI" = "Codex CLI";
+"providers.versions.codexDesktop" = "Codex Desktop";
+"providers.versions.chatGPTDesktop" = "ChatGPT Desktop";
+"providers.versions.geminiCLI" = "Gemini CLI";
+"providers.versions.claudeCLI" = "Claude Code";
+"providers.versions.claudeDesktop" = "Claude Desktop";
+"providers.versions.agy" = "agy";
+"providers.versions.gemini" = "gemini";
+"providers.versions.checking" = "Versionen werden geprüft…";

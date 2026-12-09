@@ -187,7 +187,8 @@ struct ModexDashboardOverview: View {
                 metric("dashboard.provider.localTokens", summary.map { compact($0.totalTokens) })
                 lifetimeTokensMetric
             }
-            CodexAccountMetadataView(metadata: model.codexMetadata, isRefreshing: model.isRefreshing, compact: true)
+            CodexAccountMetadataView(metadata: model.codexMetadata, isRefreshing: model.isRefreshing, compact: true,
+                                     codexPath: model.settings.intelligence.codexExecutablePath)
         }
     }
 
@@ -218,9 +219,16 @@ struct ModexDashboardOverview: View {
             }
             infoRow("providers.desktop", providers.desktopCount.map { ModexStrings.format("dashboard.provider.sessions", $0) })
             infoRow("providers.gemini", providers.geminiProjectCount.map { ModexStrings.format("dashboard.provider.imports", $0) })
-            if let observed = providers.googleQuota?.observedAt {
-                infoRow(providers.googleIsStale(at: date) || providers.googleQuotaErrorKey != nil ? "providers.lastObserved" : "providers.observed",
-                        ModexAccountPresentation.date(observed))
+            ModexProviderInfoButton(provider: .google, status: providerStatus(.google, at: date)) {
+                Text(ModexStrings.text("providers.quotaHeading")).font(.subheadline.weight(.semibold))
+                Text(providers.googleQuotaErrorKey.map(ModexStrings.text) ?? providerStatus(.google, at: date))
+                    .font(.callout)
+                if let observed = providers.googleQuota?.observedAt {
+                    infoRow(providers.googleIsStale(at: date) || providers.googleQuotaErrorKey != nil ? "providers.lastObserved" : "providers.observed",
+                            ModexAccountPresentation.date(observed))
+                }
+                infoRow("providers.desktop", providers.desktopCount.map { ModexStrings.format("dashboard.provider.sessions", $0) })
+                infoRow("providers.gemini", providers.geminiProjectCount.map { ModexStrings.format("dashboard.provider.imports", $0) })
             }
         }
     }
@@ -232,13 +240,29 @@ struct ModexDashboardOverview: View {
                 infoRow("providers.contextUsed", sample.contextUsedPercent.map {
                     ModexStrings.format("dashboard.provider.contextUsed", Int($0.rounded()))
                 })
-                infoRow(sample.isStale(at: date) || providers.claudeReadFailed ? "providers.lastObserved" : "providers.observed",
-                        ModexAccountPresentation.date(sample.observedAt))
             } else {
                 Button(ModexStrings.text("dashboard.provider.claudeSettings")) { onSettings(.claude) }
                     .controlSize(.small)
             }
+            ModexProviderInfoButton(provider: .claude, status: providerStatus(.claude, at: date),
+                                    claudePath: model.settings.claudeExecutablePath) {
+                Text(ModexStrings.text("dashboard.provider.statusLine")).font(.subheadline.weight(.semibold))
+                Text(providers.claudeNeedsCodeSetup ? ModexStrings.text("dashboard.provider.claudeDesktopSetup")
+                     : providerStatus(.claude, at: date)).font(.callout)
+                if let sample = providers.claudeSample {
+                    infoRow("providers.model", sample.model)
+                    infoRow("providers.contextUsed", sample.contextUsedPercent.map {
+                        ModexStrings.format("dashboard.provider.contextUsed", Int($0.rounded()))
+                    })
+                    infoRow(sample.isStale(at: date) || providers.claudeReadFailed ? "providers.lastObserved" : "providers.observed",
+                            ModexAccountPresentation.date(sample.observedAt))
+                }
+            }
         }
+    }
+
+    private func providerStatus(_ provider: ModexDashboardProvider, at date: Date) -> String {
+        ModexStrings.text("dashboard.provider.\(dataState(provider, at: date).key)")
     }
 
     private func metric(_ label: String, _ value: String?) -> some View {

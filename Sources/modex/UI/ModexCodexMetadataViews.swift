@@ -5,6 +5,7 @@ struct CodexAccountMetadataView: View {
     let metadata: CodexMetadataSnapshot
     var isRefreshing = false
     var compact = false
+    var codexPath = ""
     @State private var showingDetails = false
     @Environment(\.modexPalette) private var palette
 
@@ -47,6 +48,8 @@ struct CodexAccountMetadataView: View {
                         Text(ModexStrings.format("account.observed", ModexAccountPresentation.date(date)))
                             .font(.system(size: 10)).foregroundStyle(palette.secondaryText)
                     }
+                    Divider()
+                    ModexInstalledVersionsView(provider: .codex, codexPath: codexPath)
                     Divider()
                     if buckets.isEmpty {
                         Text(ModexStrings.format("account.metricUnavailable", ModexStrings.text("account.planLimits")))

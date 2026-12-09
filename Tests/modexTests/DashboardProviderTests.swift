@@ -126,21 +126,31 @@ import Testing
     let system = folder.appending(path: "system/Applications")
     let user = folder.appending(path: "user/Applications")
     let candidates = [system, user]
-    #expect(!ModexClaudeDesktopDiscovery.isInstalled(in: candidates))
+    #expect(ModexProviderDesktopDiscovery.claude.installation(in: candidates) == nil)
 
-    func install(in directory: URL, id: String, type: String) throws {
+    func install(in directory: URL, id: String, type: String, version: String? = nil) throws {
         let contents = directory.appending(path: "Claude.app/Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-        let info = ["CFBundleIdentifier": id, "CFBundlePackageType": type]
+        var info = ["CFBundleIdentifier": id, "CFBundlePackageType": type]
+        info["CFBundleShortVersionString"] = version
         try PropertyListEncoder().encode(info).write(to: contents.appending(path: "Info.plist"))
     }
 
     try install(in: system, id: "example.other", type: "APPL")
     try install(in: user, id: "com.anthropic.claudefordesktop", type: "BNDL")
-    #expect(!ModexClaudeDesktopDiscovery.isInstalled(in: candidates))
+    #expect(ModexProviderDesktopDiscovery.claude.installation(in: candidates) == nil)
 
     try install(in: user, id: "com.anthropic.claudefordesktop", type: "APPL")
-    #expect(ModexClaudeDesktopDiscovery.isInstalled(in: candidates))
+    #expect(ModexProviderDesktopDiscovery.claude.installation(in: candidates) == .init(version: nil))
+    try install(in: user, id: "com.anthropic.claudefordesktop", type: "APPL", version: "18.35363.2")
+    #expect(ModexProviderDesktopDiscovery.claude.installation(in: candidates)?.version == "18.35363.2")
     try FileManager.default.removeItem(at: user.appending(path: "Claude.app"))
-    #expect(!ModexClaudeDesktopDiscovery.isInstalled(in: candidates))
+    #expect(ModexProviderDesktopDiscovery.claude.installation(in: candidates) == nil)
+}
+
+@Test func providerVersionParsingKeepsPrereleasesAndSkipsInvalidOutput() {
+    #expect(ModexCLIVersion.parse("codex-cli 0.174.0-alpha.17\n") == "0.174.0-alpha.17")
+    #expect(ModexCLIVersion.parse("2.0.21 (Claude Code)") == "2.0.21")
+    #expect(ModexCLIVersion.parse("agy version v1.5.22+build") == "1.5.22+build")
+    #expect(ModexCLIVersion.parse("version unavailable\n/Users/local/1.2.3") == nil)
 }

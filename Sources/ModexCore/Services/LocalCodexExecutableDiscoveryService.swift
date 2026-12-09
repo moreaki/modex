@@ -9,9 +9,10 @@ public struct LocalCodexExecutableDiscoveryService: Sendable {
     }
 
     public func discover() async -> LocalCodexExecutableDiscovery {
-        await Task.detached(priority: .utility) {
+        let worker = Task.detached(priority: .utility) {
             discoverBlocking()
-        }.value
+        }
+        return await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
     }
 
     private func discoverBlocking() -> LocalCodexExecutableDiscovery {
@@ -27,29 +28,30 @@ public struct LocalCodexExecutableDiscoveryService: Sendable {
             let path = NSString(string: candidate).expandingTildeInPath
             let normalized = URL(fileURLWithPath: path).standardizedFileURL.path
             guard seen.insert(normalized).inserted,
-                  FileManager.default.isExecutableFile(atPath: normalized)
+                  FileManager.default.isExecutableFile(atPath: normalized),
+                  (try? URL(filePath: normalized).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false
             else {
                 return nil
             }
             return normalized
         }
 
-        let executables = uniqueCandidates.compactMap { path -> LocalCodexExecutable? in
-            guard let version = version(at: path) else {
-                return nil
+        var executables: [LocalCodexExecutable] = []
+        var unversioned: [LocalCodexExecutableDiscovery.UnversionedExecutable] = []
+        for path in uniqueCandidates {
+            if Task.isCancelled { break }
+            let source = Self.source(for: path, configuredPath: configuredPath)
+            if let version = ModexCLIVersion.read(URL(filePath: path)) {
+                executables.append(.init(path: path, version: version, source: source))
+            } else {
+                unversioned.append(.init(path: path, source: source))
             }
-            return LocalCodexExecutable(
-                path: path,
-                version: version,
-                source: Self.source(for: path, configuredPath: configuredPath)
-            )
         }
-        return LocalCodexExecutableDiscovery(
-            executables: executables,
-            resolvedConfiguredPath: configuredCandidates.first(where: {
-                FileManager.default.isExecutableFile(atPath: $0)
-            })
-        )
+        var discovery = LocalCodexExecutableDiscovery(executables: executables, resolvedConfiguredPath: configuredCandidates.first {
+            FileManager.default.isExecutableFile(atPath: $0)
+        })
+        discovery.executablesWithoutVersions = unversioned
+        return discovery
     }
 
     private func resolvedPaths(for commandOrPath: String) -> [String] {
@@ -63,20 +65,6 @@ public struct LocalCodexExecutableDiscoveryService: Sendable {
         )?
         .split(whereSeparator: \.isNewline)
         .map(String.init) ?? []
-    }
-
-    private func version(at path: String) -> String? {
-        guard let output = Self.capture(
-            executableURL: URL(fileURLWithPath: path),
-            arguments: ["--version"],
-            timeoutSeconds: 2
-        ) else {
-            return nil
-        }
-        let version = output
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "codex-cli ", with: "")
-        return version.isEmpty ? nil : version
     }
 
     private static func capture(
@@ -147,6 +135,8 @@ public struct LocalCodexExecutableDiscoveryService: Sendable {
             "\(home)/Applications/Codex.app/Contents/MacOS/codex",
             "/Applications/ChatGPT.app/Contents/Resources/codex",
             "\(home)/Applications/ChatGPT.app/Contents/Resources/codex",
+            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+            "\(home)/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
         ]
     }
 }
