@@ -86,7 +86,7 @@ struct ModexMenuView: View {
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(intelligenceStatusColor)
                 .padding(.horizontal, 9)
-                .frame(width: 132, height: 30)
+                .frame(width: 164, height: 30)
                 .background(intelligenceStatusColor.opacity(0.09))
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .overlay {

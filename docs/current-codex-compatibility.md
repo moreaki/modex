@@ -1,4 +1,8 @@
-# Current Codex compatibility — 0.2.0
+# Current Codex compatibility — 0.2.1
+
+## Desktop refresh and Antigravity setup — 0.2.1 (build 16)
+
+Modex enters the SwiftUI desktop run loop synchronously so it can service MainActor refresh work. One-shot and provider commands use a separate async CLI path. The installed release app completed a fresh scan and displayed the Codex plan, weekly allowance, credit balance, and available resets. Antigravity's Check quota action displayed four live limits with `agy` 1.5.27. The CLI tab links to Google's installation guide when `agy` is absent. See [provider setup](../README.md#monitor-other-providers) for which features require it.
 
 ## December Codex and Google provider update — 0.2.0 (build 15)
 
