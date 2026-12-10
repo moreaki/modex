@@ -19,9 +19,11 @@ struct ModexDashboardOverview: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        ModexDashboardQuotaView(groups: groups(at: time.date), style: model.settings.dashboardStyle,
-                                                emptyKey: emptyKey(at: time.date))
-                            .id(selection)
+                        if selection != .claude || providers.claudeSample != nil {
+                            ModexDashboardQuotaView(groups: groups(at: time.date), style: model.settings.dashboardStyle,
+                                                    emptyKey: emptyKey(at: time.date))
+                                .id(selection)
+                        }
                         switch selection {
                         case .codex: codexSummary
                         case .google: googleSummary(at: time.date)
@@ -104,6 +106,9 @@ struct ModexDashboardOverview: View {
         let key = if desktop { "dashboard.provider.claudeDesktopDetected" }
             else if state == .setup && provider == .claude && providers.claudeNeedsCodeSetup { "dashboard.provider.claudeDesktopSetup" }
             else if state == .checking && provider == .claude { "dashboard.provider.checkingClaude" }
+            else if state == .setup && provider == .claude && providers.claudeExecutable != nil {
+                providers.claudeSignIn?.loggedIn == true ? providers.claudeCaptureKey(at: Date()) : providers.claudeAuthorizationKey
+            }
             else { "dashboard.provider.\(state.key)" }
         let label = ModexStrings.format("dashboard.provider.status", provider.title,
                                         ModexStrings.text(key))
@@ -163,8 +168,8 @@ struct ModexDashboardOverview: View {
             if providers.googleIsStale(at: date) { return .stale }
             if !ModexDashboardQuotaGroup.google(providers.googleQuota, at: date).isEmpty { return .verified }
         case .claude:
-            if providers.checkingClaude && providers.claudeSample == nil { return .checking }
             if providers.signInHandoff[.claude] == .active && providers.claudeSignIn?.loggedIn != true { return .setup }
+            if providers.checkingClaude && providers.claudeSample == nil { return .checking }
             if providers.claudeSignInFailed || providers.claudeReadFailed { return providers.claudeSample == nil ? .failed : .stale }
             if let sample = providers.claudeSample { return sample.isStale(at: date) ? .stale : .verified }
         }
@@ -189,13 +194,7 @@ struct ModexDashboardOverview: View {
             }
             if let error = providers.googleQuotaErrorKey { return error }
             return providers.googleExecutable == nil ? "dashboard.provider.googleSetup" : "dashboard.provider.noQuota"
-        case .claude:
-            if providers.checkingClaude && providers.claudeSample == nil { return "dashboard.provider.checkingClaude" }
-            if providers.claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
-            if !isLocal(.claude) { return "dashboard.provider.claudeMissing" }
-            if providers.claudeSignIn?.loggedIn == false { return "dashboard.provider.claudeSignInNeeded" }
-            if providers.claudeSignInFailed || providers.claudeReadFailed { return "dashboard.provider.failed" }
-            return providers.claudeSample == nil ? "dashboard.provider.claudeWaiting" : "dashboard.provider.noQuota"
+        case .claude: return "dashboard.provider.noQuota"
         }
     }
 
@@ -263,14 +262,19 @@ struct ModexDashboardOverview: View {
                     ModexStrings.format("dashboard.provider.contextUsed", Int($0.rounded()))
                 })
             } else {
+                if providers.claudeExecutable == nil || providers.claudeSignIn?.loggedIn == true {
+                    let key = isLocal(.claude) ? providers.claudeCaptureKey(at: date) : "dashboard.provider.claudeMissing"
+                    Text(ModexStrings.text(key)).font(.callout).foregroundStyle(palette.secondaryText)
+                }
                 Button(ModexStrings.text("dashboard.provider.claudeSettings")) { onSettings(.claude) }
                     .controlSize(.small)
             }
-            ModexProviderInfoButton(provider: .claude, status: providerStatus(.claude, at: date), setupState: providers,
+            let status = providers.claudeExecutable == nil ? providerStatus(.claude, at: date)
+                : ModexStrings.text(providers.claudeAuthorizationKey)
+            ModexProviderInfoButton(provider: .claude, status: status, setupState: providers,
                                     claudePath: model.settings.claudeExecutablePath) {
                 Text(ModexStrings.text("dashboard.provider.statusLine")).font(.subheadline.weight(.semibold))
-                Text(providers.claudeNeedsCodeSetup ? ModexStrings.text("dashboard.provider.claudeDesktopSetup")
-                     : providerStatus(.claude, at: date)).font(.callout)
+                Text(ModexStrings.text(providers.claudeCaptureKey(at: date))).font(.callout)
                 if let sample = providers.claudeSample {
                     infoRow("providers.model", sample.model)
                     infoRow("providers.contextUsed", sample.contextUsedPercent.map {

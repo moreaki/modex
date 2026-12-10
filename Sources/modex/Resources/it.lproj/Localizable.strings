@@ -731,4 +731,9 @@
 "config.terminalApp.iTerm2" = "iTerm2";
 "config.terminalApp.terminal" = "Terminale";
 "dashboard.provider.checkingClaude" = "Verifica dell’accesso a Claude Code…";
-"dashboard.provider.claudeSignInNeeded" = "Accedi a Claude Code per collegare i dati di utilizzo.";
+"dashboard.provider.claudeSignInNeeded" = "Accedi a Claude Code prima di configurare la raccolta dei dati di utilizzo.";
+"dashboard.provider.claudeAuthorizationPending" = "Autorizzazione di Claude Code in sospeso";
+"dashboard.provider.claudeUnauthorized" = "Claude Code non autorizzato";
+"dashboard.provider.claudeAuthorized" = "Claude Code autorizzato";
+"dashboard.provider.claudeAuthorizationCheckFailed" = "Impossibile verificare l’autorizzazione di Claude Code";
+"dashboard.provider.claudeAuthorizationHelp" = "Accedere a Claude dal browser o dall’app desktop non autorizza la CLI. Se Claude ti chiede di scegliere un piano, passa a un account con accesso a Claude Code o scegli un piano compatibile. Se compare un codice, inseriscilo nel terminale aperto.";

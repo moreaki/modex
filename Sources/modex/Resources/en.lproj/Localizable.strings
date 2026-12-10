@@ -731,4 +731,9 @@
 "config.terminalApp.iTerm2" = "iTerm2";
 "config.terminalApp.terminal" = "Terminal";
 "dashboard.provider.checkingClaude" = "Checking Claude Code sign-in…";
-"dashboard.provider.claudeSignInNeeded" = "Sign in to Claude Code to connect usage data.";
+"dashboard.provider.claudeSignInNeeded" = "Sign in to Claude Code before setting up usage capture.";
+"dashboard.provider.claudeAuthorizationPending" = "Claude Code authorization pending";
+"dashboard.provider.claudeUnauthorized" = "Claude Code not authorized";
+"dashboard.provider.claudeAuthorized" = "Claude Code authorized";
+"dashboard.provider.claudeAuthorizationCheckFailed" = "Could not check Claude Code authorization";
+"dashboard.provider.claudeAuthorizationHelp" = "Signing into Claude in your browser or on Desktop does not authorize the CLI. If Claude asks you to choose a plan, switch to an account with Claude Code access or choose an eligible plan. If a code appears, enter it in the open terminal.";

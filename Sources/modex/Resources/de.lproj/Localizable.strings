@@ -731,4 +731,9 @@
 "config.terminalApp.iTerm2" = "iTerm2";
 "config.terminalApp.terminal" = "Terminal";
 "dashboard.provider.checkingClaude" = "Claude-Code-Anmeldung wird geprüft…";
-"dashboard.provider.claudeSignInNeeded" = "Melde dich bei Claude Code an, um Nutzungsdaten zu verbinden.";
+"dashboard.provider.claudeSignInNeeded" = "Melde dich bei Claude Code an, bevor du die Nutzungserfassung einrichtest.";
+"dashboard.provider.claudeAuthorizationPending" = "Autorisierung für Claude Code ausstehend";
+"dashboard.provider.claudeUnauthorized" = "Claude Code nicht autorisiert";
+"dashboard.provider.claudeAuthorized" = "Claude Code autorisiert";
+"dashboard.provider.claudeAuthorizationCheckFailed" = "Autorisierung für Claude Code konnte nicht geprüft werden";
+"dashboard.provider.claudeAuthorizationHelp" = "Die Anmeldung bei Claude im Browser oder in der Desktop-App autorisiert die CLI nicht. Wenn Claude nach einem Tarif fragt, wechsle zu einem Konto mit Claude-Code-Zugang oder wähle einen passenden Tarif. Falls ein Code angezeigt wird, gib ihn im geöffneten Terminal ein.";

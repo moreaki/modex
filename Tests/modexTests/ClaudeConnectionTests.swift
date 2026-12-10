@@ -29,6 +29,7 @@ private actor FakeClaudeConnection {
     let state = ModexDashboardProviderState(claudeConnection: fake.connection)
     let launch = try #require(state.refreshClaudeConnection(now: 10))
     #expect(state.checkingClaude)
+    #expect(state.claudeAuthorizationKey == "dashboard.provider.checkingClaude")
     let duplicate = try #require(state.refreshClaudeConnection(.reload, now: 11))
     await launch.value
     await duplicate.value
@@ -36,12 +37,16 @@ private actor FakeClaudeConnection {
     #expect(state.claudeSignIn?.loggedIn == false)
     #expect(!state.claudeSignInFailed)
     #expect(state.claudeSample == nil)
+    #expect(state.claudeAuthorizationKey == "dashboard.provider.claudeUnauthorized")
+    #expect(state.claudeCaptureKey(at: .now) == "dashboard.provider.claudeSignInNeeded")
 
     await fake.setLoggedIn(true)
     #expect(state.refreshClaudeConnection(.signIn, now: 12) == nil)
     await state.refreshClaudeConnection(.signIn, now: 16)?.value
     #expect(state.claudeSignIn?.loggedIn == true)
     #expect(state.claudeSample == nil)
+    #expect(state.claudeAuthorizationKey == "dashboard.provider.claudeAuthorized")
+    #expect(state.claudeCaptureKey(at: .now) == "dashboard.provider.claudeWaiting")
     #expect(state.refreshClaudeConnection(.signIn, now: 80) == nil)
 
     await state.refreshClaudeConnection(.reload, configuredPath: "/custom/claude", now: 81)?.value
@@ -63,6 +68,7 @@ private actor FakeClaudeConnection {
     await fake.setLoggedIn(true)
     await state.refreshClaudeConnection(now: 10)?.value
     #expect(state.claudeSample == sample)
+    #expect(state.claudeCaptureKey(at: sample.observedAt) == "dashboard.provider.verified")
     await fake.setLoggedIn(false)
     await state.refreshClaudeConnection(.reload, now: 11)?.value
     await state.reloadClaudeSample()

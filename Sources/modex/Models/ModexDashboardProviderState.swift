@@ -59,6 +59,32 @@ final class ModexDashboardProviderState: ObservableObject {
     @Published private(set) var claudeReadFailed = false
     @Published private(set) var checkingClaude = false
 
+    var claudeAuthorizationKey: String {
+        if claudeSignIn?.loggedIn != true {
+            switch signInHandoff[.claude] {
+            case .opening: return "providers.setup.openingTerminal"
+            case .active: return "dashboard.provider.claudeAuthorizationPending"
+            case .failed where !checkingClaude: return "providers.setup.terminalFailed"
+            case .failed, .ended, nil: break
+            }
+        }
+        if checkingClaude { return "dashboard.provider.checkingClaude" }
+        if claudeSignInFailed { return "dashboard.provider.claudeAuthorizationCheckFailed" }
+        if let claudeSignIn {
+            return claudeSignIn.loggedIn ? "dashboard.provider.claudeAuthorized" : "dashboard.provider.claudeUnauthorized"
+        }
+        return "dashboard.provider.signInUnchecked"
+    }
+
+    func claudeCaptureKey(at date: Date) -> String {
+        if claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
+        if claudeReadFailed { return "dashboard.provider.failed" }
+        if let claudeSample {
+            return claudeSample.isStale(at: date) ? "dashboard.provider.stale" : "dashboard.provider.verified"
+        }
+        return claudeSignIn?.loggedIn == true ? "dashboard.provider.claudeWaiting" : "dashboard.provider.claudeSignInNeeded"
+    }
+
     private var googleTask: Task<Void, Never>?
     private var lastGoogleCheck: TimeInterval?
     private var claudeTask: Task<Void, Never>?

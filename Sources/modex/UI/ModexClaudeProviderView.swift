@@ -27,7 +27,7 @@ struct ModexClaudeProviderView: View {
                 ModexProviderSetupView(provider: .claude, state: providers, claudePath: settings.claudeExecutablePath)
                 Divider()
                 Text(ModexStrings.text("dashboard.provider.statusLine")).font(.subheadline.weight(.semibold))
-                Text(ModexStrings.text(captureKey)).font(.callout)
+                Text(ModexStrings.text(providers.claudeCaptureKey(at: Date()))).font(.callout)
                 if let sample = providers.claudeSample {
                     Text(ModexStrings.format("account.observed", ModexAccountPresentation.date(sample.observedAt)))
                         .font(.caption)
@@ -66,15 +66,5 @@ struct ModexClaudeProviderView: View {
 
     private func saveExecutable() {
         settings.claudeExecutablePath = executablePath
-    }
-
-    private var captureKey: String {
-        if providers.claudeReadFailed { return "dashboard.provider.failed" }
-        if providers.claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
-        if providers.claudeSignIn?.loggedIn == false { return "dashboard.provider.claudeSignInNeeded" }
-        if let sample = providers.claudeSample {
-            return sample.isStale(at: Date()) ? "dashboard.provider.stale" : "dashboard.provider.verified"
-        }
-        return "dashboard.provider.claudeWaiting"
     }
 }

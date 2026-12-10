@@ -55,6 +55,11 @@ struct ModexProviderSetupView: View {
             }
             if installed && status?.busy != true {
                 Text(connectionLabel).font(.caption).foregroundStyle(palette.secondaryText)
+                if provider == .claude && !connected && (handoff == .active || state.claudeSignIn?.loggedIn == false) {
+                    Text(ModexStrings.text("dashboard.provider.claudeAuthorizationHelp"))
+                        .font(.caption).foregroundStyle(palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if !installed || handoff == .failed || status == .verificationFailed {
                 Link(ModexStrings.text("providers.setup.guide"), destination: provider.guide).font(.caption)
@@ -63,31 +68,22 @@ struct ModexProviderSetupView: View {
     }
 
     private var connectionLabel: String {
-        if connected {
-            return provider == .antigravity ? ModexStrings.text("providers.setup.quotaVerified") : claudeSignInLabel
-        }
-        if checking { return ModexStrings.text("providers.setup.checkingConnection") }
-        switch handoff {
-        case .opening: return ModexStrings.text("providers.setup.openingTerminal")
-        case .active: return ModexStrings.text(provider == .antigravity ? "dashboard.provider.googleWaitingForSignIn" : "providers.setup.signInOpened")
-        case .failed: return ModexStrings.text("providers.setup.terminalFailed")
-        case .ended, nil:
-            if provider == .claude { return claudeSignInLabel }
-            return ModexStrings.text(state.googleQuotaErrorKey ?? "providers.setup.quotaNotVerified")
-        }
-    }
-
-    private var claudeSignInLabel: String {
-        if state.checkingClaude { return ModexStrings.text("dashboard.provider.checkingSignIn") }
-        if let signIn = state.claudeSignIn {
-            guard signIn.loggedIn else { return ModexStrings.text("providers.setup.signedOut") }
-            if let method = signIn.method, method != .none {
+        if provider == .claude {
+            if connected, !checking, let method = state.claudeSignIn?.method, method != .none {
                 return ModexStrings.format("dashboard.provider.signedInMethod",
                     ModexStrings.text("dashboard.provider.auth.\(method.rawValue)"))
             }
-            return ModexStrings.text("dashboard.provider.signedIn")
+            return ModexStrings.text(state.claudeAuthorizationKey)
         }
-        return ModexStrings.text(state.claudeSignInFailed ? "dashboard.provider.failed" : "dashboard.provider.signInUnchecked")
+        if connected { return ModexStrings.text("providers.setup.quotaVerified") }
+        if checking { return ModexStrings.text("providers.setup.checkingConnection") }
+        switch handoff {
+        case .opening: return ModexStrings.text("providers.setup.openingTerminal")
+        case .active: return ModexStrings.text("dashboard.provider.googleWaitingForSignIn")
+        case .failed: return ModexStrings.text("providers.setup.terminalFailed")
+        case .ended, nil:
+            return ModexStrings.text(state.googleQuotaErrorKey ?? "providers.setup.quotaNotVerified")
+        }
     }
 
     private var message: String? {
