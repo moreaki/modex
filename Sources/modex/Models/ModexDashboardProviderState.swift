@@ -152,12 +152,13 @@ final class ModexDashboardProviderState: ObservableObject {
         }
     }
 
-    func openSignIn(_ provider: ModexProviderSetup, preferredApp: ModexTerminalApp) {
+    func openSignIn(_ provider: ModexProviderSetup, preferredApp: ModexTerminalApp,
+                    claudeLogin: ModexProviderSetup.ClaudeLogin = .subscription) {
         guard setupTasks[provider] == nil, signInTasks[provider] == nil, let executable = executable(for: provider) else { return }
         signInHandoff[provider] = .opening
         signInTasks[provider] = Task { [weak self] in
             do {
-                let session = try await provider.openSignIn(executable: executable, preferredApp: preferredApp)
+                let session = try await provider.openSignIn(executable: executable, preferredApp: preferredApp, claudeLogin: claudeLogin)
                 self?.signInHandoff[provider] = .active
                 let retryUntil = ProcessInfo.processInfo.systemUptime + 180
                 while session.isActive {
@@ -302,8 +303,8 @@ final class ModexDashboardProviderState: ObservableObject {
     }
 
     func refreshClaudeOnReturn(configuredPath: String) {
-        let signingIn = signInHandoff[.claude] == .active && claudeSignIn?.loggedIn != true
-        refreshClaudeConnection(signingIn ? .signIn : .automatic, configuredPath: configuredPath)
+        let needsVerification = claudeSignIn?.loggedIn != true && claudeExecutable != nil
+        refreshClaudeConnection(needsVerification ? .reload : .automatic, configuredPath: configuredPath)
     }
 
     @discardableResult

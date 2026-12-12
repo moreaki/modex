@@ -44,7 +44,7 @@ enum ModexTerminalApp: String, CaseIterable, Sendable {
 }
 
 enum ModexTerminalLauncher {
-    enum Mode { case interactive, signIn, claudeSignIn }
+    enum Mode { case interactive, signIn, claudeSignIn, claudeConsole }
     enum Failure: Error { case invalidExecutable, openFailed }
 
     struct Session: Sendable {
@@ -105,7 +105,11 @@ enum ModexTerminalLauncher {
     }
 
     static func script(executable: URL, directory: URL, pidFile: URL, mode: Mode) -> String {
-        let arguments = mode == .claudeSignIn ? " auth login" : ""
+        let arguments = switch mode {
+        case .interactive, .signIn: ""
+        case .claudeSignIn: " auth login --claudeai"
+        case .claudeConsole: " auth login --console"
+        }
         return """
         #!/bin/sh
         cd \(shellQuote(directory.path)) || exit 1

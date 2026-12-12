@@ -736,4 +736,6 @@
 "dashboard.provider.claudeUnauthorized" = "Claude Code non autorizzato";
 "dashboard.provider.claudeAuthorized" = "Claude Code autorizzato";
 "dashboard.provider.claudeAuthorizationCheckFailed" = "Impossibile verificare l’autorizzazione di Claude Code";
-"dashboard.provider.claudeAuthorizationHelp" = "Accedere a Claude dal browser o dall’app desktop non autorizza la CLI. Se Claude ti chiede di scegliere un piano, passa a un account con accesso a Claude Code o scegli un piano compatibile. Se compare un codice, inseriscilo nel terminale aperto.";
+"dashboard.provider.claudeAuthorizationHelp" = "Usa un account con accesso a Claude Code. L’accesso dal browser o dall’app desktop non basta. L’uso della console viene fatturato separatamente.";
+"providers.setup.claudeSubscription" = "Abbonamento o organizzazione Claude";
+"providers.setup.claudeConsole" = "Anthropic Console (API a consumo)";

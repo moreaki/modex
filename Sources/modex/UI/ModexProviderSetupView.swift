@@ -27,10 +27,23 @@ struct ModexProviderSetupView: View {
                 if status?.busy == true || checking || handoff == .opening { ProgressView().controlSize(.small) }
                 if installed && status?.busy != true {
                     if !connected && handoff != .opening && handoff != .active {
-                        Button { state.openSignIn(provider, preferredApp: terminalApp) } label: {
-                            Label(ModexStrings.text("providers.setup.signIn"), systemImage: "arrow.up.right.square")
+                        if provider == .claude {
+                            Menu(ModexStrings.text("providers.setup.signIn")) {
+                                Button(ModexStrings.text("providers.setup.claudeSubscription")) {
+                                    state.openSignIn(.claude, preferredApp: terminalApp)
+                                }
+                                Button(ModexStrings.text("providers.setup.claudeConsole")) {
+                                    state.openSignIn(.claude, preferredApp: terminalApp, claudeLogin: .console)
+                                }
+                            }
+                            .fixedSize()
+                            .disabled(checking)
+                        } else {
+                            Button { state.openSignIn(provider, preferredApp: terminalApp) } label: {
+                                Label(ModexStrings.text("providers.setup.signIn"), systemImage: "arrow.up.right.square")
+                            }
+                            .disabled(checking)
                         }
-                        .disabled(checking)
                     }
                     Button(ModexStrings.text(provider == .antigravity ? "providers.checkQuota" : "dashboard.provider.checkSignIn")) {
                         if provider == .antigravity { state.checkGoogleQuota() }

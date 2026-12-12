@@ -58,6 +58,19 @@ private actor FakeClaudeConnection {
 }
 
 @MainActor
+@Test func claudeReturnRechecksImmediatelyAfterExternalLogin() async throws {
+    let fake = FakeClaudeConnection()
+    let state = ModexDashboardProviderState(claudeConnection: fake.connection)
+    await state.refreshClaudeConnection()?.value
+    await fake.setLoggedIn(true)
+    state.refreshClaudeOnReturn(configuredPath: "")
+    #expect(state.checkingClaude)
+    await state.refreshClaudeConnection()?.value
+    #expect(state.claudeSignIn?.loggedIn == true)
+    #expect(state.claudeSample == nil)
+}
+
+@MainActor
 @Test func claudeSignedOutStateDoesNotRepublishAStoredUsageSample() async throws {
     let fake = FakeClaudeConnection()
     let state = ModexDashboardProviderState(claudeConnection: fake.connection)
