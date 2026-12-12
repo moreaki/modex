@@ -33,9 +33,9 @@ enum ModexInstalledVersions {
                         cli("providers.versions.geminiCLI", source: "providers.versions.gemini", executable: geminiCLI()),
                         desktop(.antigravity, name: "providers.desktop")]
             case .claude:
-                return [cli("providers.versions.claudeCLI", source: nil,
-                            executable: ClaudeCodeMonitor.discoverExecutable(configuredPath: claudePath)),
-                        desktop(.claude, name: "providers.versions.claudeDesktop")]
+                return [desktop(.claude, name: "providers.versions.claudeDesktop"),
+                        cli("providers.versions.claudeCLI", source: nil,
+                            executable: ClaudeCodeMonitor.discoverExecutable(configuredPath: claudePath))]
             }
         }
         return await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }

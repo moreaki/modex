@@ -51,7 +51,8 @@ final class ModexDashboardProviderState: ObservableObject {
     @Published private(set) var checkingGoogle = false
     @Published private(set) var desktopCount: Int?
     @Published private(set) var geminiProjectCount: Int?
-    @Published private(set) var claudeDesktopDetected = false
+    @Published private(set) var claudeDesktop: ModexProviderDesktopDiscovery.ClaudeDesktop?
+    var claudeDesktopDetected: Bool { claudeDesktop != nil }
     @Published private(set) var claudeExecutable: URL?
     @Published private(set) var claudeSample: ClaudeCodeMonitor.Observation?
     @Published private(set) var claudeSignIn: ClaudeCodeMonitor.SignIn?
@@ -68,7 +69,8 @@ final class ModexDashboardProviderState: ObservableObject {
             case .failed, .ended, nil: break
             }
         }
-        if checkingClaude { return "dashboard.provider.checkingClaude" }
+        if checkingClaude && claudeSignIn == nil { return "dashboard.provider.checkingClaude" }
+        if claudeExecutable == nil { return "dashboard.provider.claudeMissing" }
         if claudeSignInFailed { return "dashboard.provider.claudeAuthorizationCheckFailed" }
         if let claudeSignIn {
             return claudeSignIn.loggedIn ? "dashboard.provider.claudeAuthorized" : "dashboard.provider.claudeUnauthorized"
@@ -77,12 +79,45 @@ final class ModexDashboardProviderState: ObservableObject {
     }
 
     func claudeCaptureKey(at date: Date) -> String {
-        if claudeNeedsCodeSetup { return "dashboard.provider.claudeDesktopSetup" }
         if claudeReadFailed { return "dashboard.provider.failed" }
         if let claudeSample {
-            return claudeSample.isStale(at: date) ? "dashboard.provider.stale" : "dashboard.provider.verified"
+            return claudeSample.isStale(at: date) ? "dashboard.provider.stale" : "dashboard.provider.claudeMonitoring"
         }
         return claudeSignIn?.loggedIn == true ? "dashboard.provider.claudeWaiting" : "dashboard.provider.claudeSignInNeeded"
+    }
+
+    enum ClaudeStatus: Equatable {
+        case missing, desktopOnly, checking, pending, unavailable, authorized, monitoring, stale, failed
+
+        var labelKey: String {
+            switch self {
+            case .missing: "dashboard.provider.claudeMissing"
+            case .desktopOnly: "dashboard.provider.claudeDesktopOnly"
+            case .checking: "dashboard.provider.checkingClaude"
+            case .pending: "dashboard.provider.claudeAuthorizationPending"
+            case .unavailable: "dashboard.provider.claudeUnauthorized"
+            case .authorized: "dashboard.provider.claudeAuthorized"
+            case .monitoring: "dashboard.provider.claudeMonitoring"
+            case .stale: "dashboard.provider.stale"
+            case .failed: "dashboard.provider.failed"
+            }
+        }
+    }
+
+    func claudeStatus(at date: Date) -> ClaudeStatus {
+        if claudeSignIn?.loggedIn != true {
+            switch signInHandoff[.claude] {
+            case .opening, .active: return .pending
+            case .failed: return .failed
+            case .ended, nil: break
+            }
+        }
+        if claudeReadFailed || claudeSignInFailed { return claudeSample == nil ? .failed : .stale }
+        if let claudeSample { return claudeSample.isStale(at: date) ? .stale : .monitoring }
+        if claudeSignIn?.loggedIn == true { return .authorized }
+        if claudeDesktopDetected { return .desktopOnly }
+        if checkingClaude && claudeSignIn == nil { return .checking }
+        return claudeExecutable == nil ? .missing : .unavailable
     }
 
     private var googleTask: Task<Void, Never>?
@@ -218,18 +253,23 @@ final class ModexDashboardProviderState: ObservableObject {
         await reloadClaudeSample()
     }
 
-    func reloadClaudeDesktop() async {
+    func reloadClaudeDesktop(in directories: [URL] = ModexProviderDesktopDiscovery.applicationDirectories) async {
         claudeDesktopRefreshGeneration += 1
         let generation = claudeDesktopRefreshGeneration
         let detected = await Task.detached(priority: .utility) {
-            ModexProviderDesktopDiscovery.claude.installation() != nil
+            ModexProviderDesktopDiscovery.claudeDesktop(in: directories)
         }.value
         guard !Task.isCancelled, generation == claudeDesktopRefreshGeneration else { return }
-        if claudeDesktopDetected != detected { claudeDesktopDetected = detected }
+        if claudeDesktop != detected { claudeDesktop = detected }
     }
 
-    var claudeNeedsCodeSetup: Bool {
-        claudeDesktopDetected && claudeExecutable == nil && claudeSample == nil
+    func monitorClaudeWhileVisible() async {
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(15)) }
+            catch { return }
+            await reloadClaudeDesktop()
+            await reloadClaudeSample()
+        }
     }
 
     func reloadClaudeSample() async {

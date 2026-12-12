@@ -23,6 +23,11 @@ struct ModexProviderSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if provider == .claude && !connected && status?.busy != true {
+                Text(ModexStrings.text(handoff == .active ? "claude.setup.pendingHelp" : "dashboard.provider.claudeAuthorizationHelp"))
+                    .font(.caption).foregroundStyle(palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 if status?.busy == true || checking || handoff == .opening { ProgressView().controlSize(.small) }
                 if installed && status?.busy != true {
@@ -68,11 +73,6 @@ struct ModexProviderSetupView: View {
             }
             if installed && status?.busy != true {
                 Text(connectionLabel).font(.caption).foregroundStyle(palette.secondaryText)
-                if provider == .claude && !connected && (handoff == .active || state.claudeSignIn?.loggedIn == false) {
-                    Text(ModexStrings.text("dashboard.provider.claudeAuthorizationHelp"))
-                        .font(.caption).foregroundStyle(palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
             if !installed || handoff == .failed || status == .verificationFailed {
                 Link(ModexStrings.text("providers.setup.guide"), destination: provider.guide).font(.caption)

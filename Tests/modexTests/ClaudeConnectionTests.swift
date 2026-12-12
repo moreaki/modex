@@ -35,6 +35,7 @@ private actor FakeClaudeConnection {
     await duplicate.value
     #expect(await fake.checks == ["/fixture/claude"])
     #expect(state.claudeSignIn?.loggedIn == false)
+    #expect(state.claudeStatus(at: .now) == .unavailable)
     #expect(!state.claudeSignInFailed)
     #expect(state.claudeSample == nil)
     #expect(state.claudeAuthorizationKey == "dashboard.provider.claudeUnauthorized")
@@ -46,6 +47,7 @@ private actor FakeClaudeConnection {
     #expect(state.claudeSignIn?.loggedIn == true)
     #expect(state.claudeSample == nil)
     #expect(state.claudeAuthorizationKey == "dashboard.provider.claudeAuthorized")
+    #expect(state.claudeStatus(at: .now) == .authorized)
     #expect(state.claudeCaptureKey(at: .now) == "dashboard.provider.claudeWaiting")
     #expect(state.refreshClaudeConnection(.signIn, now: 80) == nil)
 
@@ -55,6 +57,7 @@ private actor FakeClaudeConnection {
     #expect(state.claudeExecutable == nil)
     #expect(state.claudeSignIn == nil)
     #expect(!state.checkingClaude)
+    #expect(state.claudeStatus(at: .now) == .missing)
 }
 
 @MainActor
@@ -81,10 +84,49 @@ private actor FakeClaudeConnection {
     await fake.setLoggedIn(true)
     await state.refreshClaudeConnection(now: 10)?.value
     #expect(state.claudeSample == sample)
-    #expect(state.claudeCaptureKey(at: sample.observedAt) == "dashboard.provider.verified")
+    #expect(state.claudeCaptureKey(at: sample.observedAt) == "dashboard.provider.claudeMonitoring")
+    #expect(state.claudeStatus(at: sample.observedAt) == .monitoring)
+    #expect(state.claudeStatus(at: sample.observedAt.addingTimeInterval(900)) == .stale)
     await fake.setLoggedIn(false)
     await state.refreshClaudeConnection(.reload, now: 11)?.value
     await state.reloadClaudeSample()
     #expect(state.claudeSignIn?.loggedIn == false)
     #expect(state.claudeSample == nil)
+}
+
+@MainActor
+@Test func desktopActivityDoesNotRequireCodeOrImplyAnAccountPlan() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let contents = folder.appending(path: "Claude.app/Contents")
+    try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+    let info = ["CFBundleIdentifier": "com.anthropic.claudefordesktop", "CFBundlePackageType": "APPL",
+                "CFBundleShortVersionString": "18.2"]
+    try PropertyListEncoder().encode(info).write(to: contents.appending(path: "Info.plist"))
+    let fake = FakeClaudeConnection()
+    let state = ModexDashboardProviderState(claudeConnection: fake.connection)
+    await state.reloadClaudeDesktop(in: [folder])
+    await state.refreshClaudeConnection(configuredPath: "/missing/claude")?.value
+    #expect(state.claudeDesktop?.version == "18.2")
+    #expect(state.claudeDesktop?.lastOpened == nil)
+    #expect(state.claudeStatus(at: .now) == .desktopOnly)
+    #expect(await fake.checks.isEmpty)
+    await state.refreshClaudeConnection(.reload, configuredPath: "")?.value
+    #expect(state.claudeSignIn?.loggedIn == false)
+    #expect(state.claudeStatus(at: .now) == .desktopOnly)
+    #expect(state.claudeSample == nil)
+    #expect(state.signInHandoff.isEmpty)
+    await fake.setLoggedIn(true)
+    await state.refreshClaudeConnection(.reload)?.value
+    #expect(state.claudeStatus(at: .now) == .authorized)
+    await state.reloadClaudeDesktop(in: [])
+    #expect(state.claudeDesktop == nil)
+    #expect(state.claudeStatus(at: .now) == .authorized)
+}
+
+@Test func desktopRunningCheckRequiresTheExactExecutableNotJustItsName() throws {
+    let executable = try #require(Bundle.main.executableURL)
+    #expect(ModexProviderDesktopDiscovery.isRunning(executable: executable) == true)
+    let other = FileManager.default.temporaryDirectory.appending(path: executable.lastPathComponent)
+    #expect(ModexProviderDesktopDiscovery.isRunning(executable: other) == false)
 }

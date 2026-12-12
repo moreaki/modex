@@ -58,11 +58,7 @@ struct ModexMenuView: View {
         }
         .task(id: provider) {
             guard provider == .claude else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(15)) }
-                catch { return }
-                await providers.reloadClaudeSample()
-            }
+            await providers.monitorClaudeWhileVisible()
         }
     }
 
