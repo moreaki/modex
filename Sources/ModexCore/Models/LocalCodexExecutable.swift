@@ -21,6 +21,12 @@ public struct LocalCodexExecutable: Equatable, Sendable {
 public struct LocalCodexExecutableDiscovery: Equatable, Sendable {
     public let executables: [LocalCodexExecutable]
     public let resolvedConfiguredPath: String?
+    package var executablesWithoutVersions: [UnversionedExecutable] = []
+
+    package struct UnversionedExecutable: Equatable, Sendable {
+        package let path: String
+        package let source: LocalCodexExecutableSource
+    }
 
     public init(executables: [LocalCodexExecutable], resolvedConfiguredPath: String?) {
         self.executables = executables

@@ -9,7 +9,7 @@ It reads local Codex data from `~/.codex`, uses Codex's read-only state index to
 - A menu-bar heartbeat gauge with the remaining seven-day Codex account quota.
 - A Codex `/status` style overview with context left plus the live account rate-limit windows when available.
 - A compact per-thread table grouped by project, using the indexed Codex thread title as the row title and the session id as secondary metadata.
-- Separate seven-thread recent-activity views for Codex Project threads and standalone Task threads, while the complete eligible thread set progressively fills the detached detail window.
+- Separate Codex Project and standalone Task scopes in the detail window. The newest seven threads in each scope are prioritized on a cold scan, and the complete eligible thread set fills in progressively.
 - Per-thread context usage, model, reasoning effort, service tier, source, Codex version, speed, total tokens, median/average turn tokens, compaction count, and last update age when available.
 - Current activity metrics for command outcomes, patches, MCP calls, web searches, sub-agent activity, aborted turns, and changed files.
 - Account plan, availability, named limit pools, spend controls, credit balance, and read-only reset credits with individual expirations. Click the account summary for quota reset countdowns and full details; unknown and stale states remain explicit.
@@ -78,6 +78,33 @@ It obtains the semantic version and build number from the compiled executable an
 
 ## Monitor other providers
 
+The dashboard switches between **Codex**, **Google**, and **Claude**. The first
+icon by each name represents a detected local tool or activity, and the second
+represents verified provider data. Select a non-green icon to open its settings.
+Hover over a quota window icon for its full name. The Codex overview separates
+tokens in local threads from lifetime tokens reported by the signed-in account.
+The provider info popover lists locally installed CLI and desktop versions
+separately from account or quota status. The Codex popover also retains spend
+controls, the exact credit balance, and individual reset credit expirations.
+Use the open icon beside an installed CLI to launch that exact executable.
+Modex prefers iTerm2 for CLI launches and sign-in, with Terminal as fallback.
+When both are installed, choose your preference in **Settings → General → Terminal app**.
+For Antigravity CLI or Claude Code, use **Install** in the info popover or
+provider settings. Modex runs the vendor install after confirmation and checks
+the resulting executable's version. The installation window shows the current
+step, a time limit, and the final result. Reopen it from the dashboard's
+download icon if you close it while installation continues. **Sign in** opens the provider's own CLI.
+Finish in the terminal or the browser window it opens. Modex checks Antigravity
+quota and Claude Code sign-in automatically at launch, on dashboard refresh,
+and during sign-in.
+**Check quota** and **Check sign-in** are available as manual fallbacks.
+No credentials are passed through Modex. Claude
+usage capture is a separate opt-in and is not enabled during installation.
+**Open Detail** opens the selected provider's detail view. In **Settings →
+Appearance**, choose Grayscale or Colorful quota bars, independently of the
+System or Black theme. Colors indicate remaining allowance: green above 60%,
+yellow above 25% through 60%, red at 25% or below.
+
 Open **Provider usage** from the menu-bar footer or from Thread Detail. Each tab shows the source and last observation. Antigravity CLI and Desktop maintain up to 48 recent observations each. Session state expires after two minutes. These sources work locally and make no model requests.
 
 Install `agy` if you want to monitor Antigravity CLI sessions or check the quota of the Google account signed in to that CLI. Antigravity Desktop activity, imported Gemini API usage, and Codex monitoring are available independently of `agy`.
@@ -131,6 +158,37 @@ swift run modex --antigravity-quota
 ```
 
 The Gemini view covers these local imports. Use Google AI Studio’s **Dashboard → Usage** for complete project usage and **Rate limits** for project quotas. [Google AI Studio](https://aistudio.google.com/docs/get-started) · [API rate limits](https://aistudio.google.com/docs/rate-limits)
+
+### Claude Code
+
+Modex detects Claude Desktop in `/Applications` or `~/Applications` on startup
+and dashboard refresh. This turns the local indicator green; it does not
+verify usage data. The usage indicator still requires a Claude Code sample.
+
+Install and sign in through [Claude Code](https://code.claude.com/docs/en/quickstart).
+In **Claude Settings**, select an executable path if discovery does not find
+your CLI. **Check sign-in** reads `claude auth status` without starting a session.
+For usage data, opt in by configuring the [Claude status line](https://code.claude.com/docs/en/statusline)
+to pipe its JSON to `/absolute/path/to/Modex --claude-status`. The settings view
+shows the receiver command for the running copy of Modex.
+
+If you already use a custom status line, keep its settings and have its wrapper
+feed the same JSON input to both commands, leaving the existing terminal output
+intact. For example, the contents of an explicitly configured wrapper could be:
+
+```sh
+#!/bin/sh
+payload=$(cat)
+printf '%s\n' "$payload" | '/absolute/path/to/Modex' --claude-status
+printf '%s\n' "$payload" | '/absolute/path/to/current-status-line'
+```
+
+Modex retains one bounded local metadata snapshot with session ID, model,
+context, observation time, and any documented 5-hour or 7-day quota windows.
+It skips expired windows and marks old samples as stale. Quota is available
+only when Claude Code supplies it. For other windows such as model-specific
+Fable limits, use Claude's Usage settings. Modex does not start Claude sessions
+or preserve the original status-line payload.
 
 ## Menu-Bar Reading
 

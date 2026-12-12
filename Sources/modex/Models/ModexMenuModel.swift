@@ -4,6 +4,9 @@ import ModexCore
 
 @MainActor
 final class ModexMenuModel: ObservableObject {
+    let dashboardProviders = ModexDashboardProviderState()
+    @Published var requestedDetailProvider = ModexDashboardProvider.codex
+    @Published var detailRequestID = UUID()
     @Published var summary: ModexSummary?
     @Published var codexMetadata = CodexMetadataSnapshot()
     @Published var history: ModexHistorySnapshot?

@@ -4,11 +4,13 @@ import SwiftUI
 @MainActor
 struct ModexDesktopApplication: App {
     @StateObject private var controller = ModexApplicationController()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         MenuBarExtra {
             ModexMenuView(
                 model: controller.model,
+                providers: controller.model.dashboardProviders,
                 onRefresh: controller.refresh,
                 onOpenCodexFolder: controller.openCodexFolder,
                 onFlushScanCache: controller.flushScanCache,
@@ -27,23 +29,52 @@ struct ModexDesktopApplication: App {
             ModexMenuBarLabel(model: controller.model)
                 .task {
                     controller.start()
+                    controller.model.dashboardProviders.refreshGoogleConnection()
+                    controller.model.dashboardProviders.refreshClaudeConnection(configuredPath: controller.model.settings.claudeExecutablePath)
+                    await controller.model.dashboardProviders.reloadClaudeDesktop()
                 }
         }
         .menuBarExtraStyle(.window)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                controller.model.dashboardProviders.refreshGoogleOnReturn()
+                controller.model.dashboardProviders.refreshClaudeOnReturn(configuredPath: controller.model.settings.claudeExecutablePath)
+            }
+        }
 
         Window(ModexStrings.text("detail.title"), id: ModexWindowID.threadDetail) {
             ModexThreadDetailWindow(
                 model: controller.model,
-                onRequestAgentInsight: controller.requestAgentInsight
+                onRequestAgentInsight: controller.requestAgentInsight,
+                onSettingsChange: controller.apply
             )
             .background(ModexWindowRegistrationView(target: .threadDetail))
         }
         .defaultSize(width: 1120, height: 720)
+
+        Window(ModexStrings.text("providers.setup.window"), id: ModexWindowID.providerInstallation) {
+            ModexProviderInstallationWindow(model: controller.model,
+                                            state: controller.model.dashboardProviders)
+        }
+        .defaultSize(width: 480, height: 250)
+        .windowResizability(.contentSize)
+    }
+}
+
+private struct ModexTerminalAppKey: EnvironmentKey {
+    static let defaultValue = ModexTerminalApp.iTerm2
+}
+
+extension EnvironmentValues {
+    var modexTerminalApp: ModexTerminalApp {
+        get { self[ModexTerminalAppKey.self] }
+        set { self[ModexTerminalAppKey.self] = newValue }
     }
 }
 
 enum ModexWindowID {
     static let threadDetail = "thread-detail"
+    static let providerInstallation = "provider-installation"
 }
 
 private struct ModexMenuBarLabel: View {

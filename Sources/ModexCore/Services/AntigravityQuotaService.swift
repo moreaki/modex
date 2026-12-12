@@ -87,12 +87,23 @@ public struct AntigravityQuotaService: Sendable {
     }
 
     private static func run(_ executable: URL, arguments: [String], timeout: TimeInterval, maximumBytes: Int) throws -> Data {
+        let (data, status) = try readCLI(executable, arguments: arguments, timeout: timeout, maximumBytes: maximumBytes)
+        guard status == 0 else { throw QuotaError.commandFailed(status) }
+        return data
+    }
+
+    package static func readCLI(_ executable: URL, arguments: [String], timeout: TimeInterval, maximumBytes: Int,
+                                environment: [String: String]? = nil, terminateProcessGroup: Bool = false) throws -> (Data, Int32) {
         try Task.checkCancellation()
         let process = Process()
         let output = Pipe()
         process.executableURL = executable
         process.arguments = arguments
-        process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        var childEnvironment = environment ?? ProcessInfo.processInfo.environment
+        if childEnvironment["HOME"]?.isEmpty != false { childEnvironment["HOME"] = home.path }
+        process.environment = childEnvironment
+        process.currentDirectoryURL = home
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
@@ -104,9 +115,13 @@ public struct AntigravityQuotaService: Sendable {
         do { try process.run() }
         catch { throw QuotaError.launchFailed }
         try? writer.close()
+        let pid = process.processIdentifier
+        let ownsProcessGroup = terminateProcessGroup && getpgid(pid) == pid
+        var completed = false
         defer {
+            if !completed && ownsProcessGroup { _ = kill(-pid, SIGKILL) }
             if process.isRunning {
-                _ = kill(process.processIdentifier, SIGKILL)
+                _ = kill(pid, SIGKILL)
                 process.waitUntilExit()
             }
         }
@@ -138,8 +153,8 @@ public struct AntigravityQuotaService: Sendable {
                 throw QuotaError.invalidResponse
             }
         }
-        guard process.terminationStatus == 0 else { throw QuotaError.commandFailed(process.terminationStatus) }
-        return result
+        completed = true
+        return (result, process.terminationStatus)
     }
 
     static func decode(_ output: Data, observedAt: Date) throws -> AntigravityAccountQuota {
