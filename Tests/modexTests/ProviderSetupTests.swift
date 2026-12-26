@@ -36,7 +36,11 @@ import Testing
     try Data("#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\"\n".utf8).write(to: executable)
     try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
 
-    let cases: [(ModexTerminalLauncher.Mode, String)] = [(.interactive, "0\n"), (.signIn, "0\n"), (.claudeSignIn, "2\nauth\nlogin\n")]
+    let cases: [(ModexTerminalLauncher.Mode, String)] = [
+        (.interactive, "0\n"), (.signIn, "0\n"),
+        (.claudeSignIn, "3\nauth\nlogin\n--claudeai\n"),
+        (.claudeConsole, "3\nauth\nlogin\n--console\n")
+    ]
     for (mode, expected) in cases {
         let launcher = folder.appending(path: "provider.command")
         let pidFile = folder.appending(path: "provider.pid")

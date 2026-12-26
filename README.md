@@ -161,9 +161,19 @@ The Gemini view covers these local imports. Use Google AI Studio’s **Dashboard
 
 ### Claude Code
 
-Modex detects Claude Desktop in `/Applications` or `~/Applications` on startup
-and dashboard refresh. This turns the local indicator green; it does not
-verify usage data. The usage indicator still requires a Claude Code sample.
+When Claude Desktop is installed but Claude Code isn't connected, **Desktop only**
+shows the installed version, running state and last-opened time when macOS
+reports them. This works without a Claude Code subscription. Modex checks
+`/Applications` and `~/Applications` on startup, on refresh and every 15 seconds
+while viewing Claude. It does not read Desktop chats, cookies or credentials.
+Opening the app is not evidence of chat, token or quota usage.
+
+The neutral desktop icon opens Claude Settings. **Set up Claude Code (optional)**
+exposes the install and sign-in actions. Modex cannot infer your plan from a
+signed-out CLI. If the browser asks you to choose a plan, switch to an eligible
+account or cancel with Control-C in the terminal and continue using Desktop only.
+Console API usage is billed separately. CLI authorization is distinct from
+usage monitoring: only a fresh status-line sample turns the data icon green.
 
 Install and sign in through [Claude Code](https://code.claude.com/docs/en/quickstart).
 In **Claude Settings**, select an executable path if discovery does not find

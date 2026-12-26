@@ -72,7 +72,7 @@ struct ModexDashboardOverview: View {
     }
 
     private enum Indicator {
-        case local, missing, verified, setup, stale, unavailable, failed, checking
+        case local, missing, verified, setup, stale, unavailable, failed, checking, desktopOnly, authorized
 
         var key: String {
             switch self {
@@ -84,6 +84,8 @@ struct ModexDashboardOverview: View {
             case .unavailable: "unavailable"
             case .failed: "failed"
             case .checking: "checking"
+            case .desktopOnly: "claudeDesktopOnly"
+            case .authorized: "claudeAuthorized"
             }
         }
 
@@ -96,6 +98,8 @@ struct ModexDashboardOverview: View {
             case .unavailable: "clock.badge.questionmark"
             case .failed: "xmark.octagon.fill"
             case .checking: "clock"
+            case .desktopOnly: "desktopcomputer"
+            case .authorized: "person.crop.circle.badge.checkmark"
             }
         }
     }
@@ -104,10 +108,9 @@ struct ModexDashboardOverview: View {
     private func indicator(_ provider: ModexDashboardProvider, _ state: Indicator) -> some View {
         let desktop = state == .local && provider == .claude && providers.claudeDesktopDetected
         let key = if desktop { "dashboard.provider.claudeDesktopDetected" }
-            else if state == .setup && provider == .claude && providers.claudeNeedsCodeSetup { "dashboard.provider.claudeDesktopSetup" }
-            else if state == .checking && provider == .claude { "dashboard.provider.checkingClaude" }
-            else if state == .setup && provider == .claude && providers.claudeExecutable != nil {
-                providers.claudeSignIn?.loggedIn == true ? providers.claudeCaptureKey(at: Date()) : providers.claudeAuthorizationKey
+            else if provider == .claude && state == .authorized { "dashboard.provider.claudeWaiting" }
+            else if provider == .claude && state != .local && state != .missing {
+                providers.claudeStatus(at: Date()).labelKey
             }
             else { "dashboard.provider.\(state.key)" }
         let label = ModexStrings.format("dashboard.provider.status", provider.title,
@@ -133,7 +136,8 @@ struct ModexDashboardOverview: View {
         case .local, .verified: .green
         case .setup, .stale: ModexTheme.noticeContextColor
         case .failed: ModexTheme.criticalContextColor
-        case .missing, .unavailable, .checking: palette.mutedText
+        case .missing, .unavailable, .checking, .desktopOnly: palette.mutedText
+        case .authorized: palette.accent
         }
     }
 
@@ -168,10 +172,16 @@ struct ModexDashboardOverview: View {
             if providers.googleIsStale(at: date) { return .stale }
             if !ModexDashboardQuotaGroup.google(providers.googleQuota, at: date).isEmpty { return .verified }
         case .claude:
-            if providers.signInHandoff[.claude] == .active && providers.claudeSignIn?.loggedIn != true { return .setup }
-            if providers.checkingClaude && providers.claudeSample == nil { return .checking }
-            if providers.claudeSignInFailed || providers.claudeReadFailed { return providers.claudeSample == nil ? .failed : .stale }
-            if let sample = providers.claudeSample { return sample.isStale(at: date) ? .stale : .verified }
+            return switch providers.claudeStatus(at: date) {
+            case .missing: .unavailable
+            case .desktopOnly: .desktopOnly
+            case .checking: .checking
+            case .pending, .unavailable: .setup
+            case .authorized: .authorized
+            case .monitoring: .verified
+            case .stale: .stale
+            case .failed: .failed
+            }
         }
         return isLocal(provider) ? .setup : .unavailable
     }
@@ -255,26 +265,34 @@ struct ModexDashboardOverview: View {
     }
 
     private func claudeSummary(at date: Date) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let status = providers.claudeStatus(at: date)
+        return VStack(alignment: .leading, spacing: 9) {
             if let sample = providers.claudeSample {
                 infoRow("providers.model", sample.model)
                 infoRow("providers.contextUsed", sample.contextUsedPercent.map {
                     ModexStrings.format("dashboard.provider.contextUsed", Int($0.rounded()))
                 })
             } else {
-                if providers.claudeExecutable == nil || providers.claudeSignIn?.loggedIn == true {
-                    let key = isLocal(.claude) ? providers.claudeCaptureKey(at: date) : "dashboard.provider.claudeMissing"
-                    Text(ModexStrings.text(key)).font(.callout).foregroundStyle(palette.secondaryText)
+                if let desktop = providers.claudeDesktop {
+                    ModexClaudeDesktopSummary(desktop: desktop)
+                    Divider()
                 }
-                Button(ModexStrings.text("dashboard.provider.claudeSettings")) { onSettings(.claude) }
-                    .controlSize(.small)
+                HStack {
+                    Text(ModexStrings.text(status == .authorized ? "dashboard.provider.claudeWaiting" : providers.claudeAuthorizationKey))
+                        .font(.callout).foregroundStyle(palette.secondaryText)
+                    Spacer()
+                    Button(ModexStrings.text("dashboard.provider.claudeSettings")) { onSettings(.claude) }
+                        .controlSize(.small)
+                }
             }
-            let status = providers.claudeExecutable == nil ? providerStatus(.claude, at: date)
-                : ModexStrings.text(providers.claudeAuthorizationKey)
-            ModexProviderInfoButton(provider: .claude, status: status, setupState: providers,
+            ModexProviderInfoButton(provider: .claude, status: ModexStrings.text(status.labelKey), setupState: providers,
                                     claudePath: model.settings.claudeExecutablePath) {
-                Text(ModexStrings.text("dashboard.provider.statusLine")).font(.subheadline.weight(.semibold))
-                Text(ModexStrings.text(providers.claudeCaptureKey(at: date))).font(.callout)
+                if status == .desktopOnly {
+                    Text(ModexStrings.text("dashboard.provider.claudeDesktopSetup")).font(.callout)
+                } else {
+                    Text(ModexStrings.text("dashboard.provider.statusLine")).font(.subheadline.weight(.semibold))
+                    Text(ModexStrings.text(providers.claudeCaptureKey(at: date))).font(.callout)
+                }
                 if let sample = providers.claudeSample {
                     infoRow("providers.model", sample.model)
                     infoRow("providers.contextUsed", sample.contextUsedPercent.map {

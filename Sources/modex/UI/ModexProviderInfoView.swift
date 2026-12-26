@@ -40,7 +40,14 @@ struct ModexInstalledVersionsView: View {
                             .font(.caption).foregroundStyle(palette.secondaryText)
                     }
                     if let setupState, let target = setupTarget, target.titleKey == row.nameKey {
-                        ModexProviderSetupView(provider: target, state: setupState, claudePath: claudePath)
+                        if target == .claude && setupState.claudeStatus(at: .now) == .desktopOnly {
+                            DisclosureGroup(ModexStrings.text("claude.setup.optional")) {
+                                ModexProviderSetupView(provider: target, state: setupState, claudePath: claudePath)
+                                    .padding(.top, 6)
+                            }
+                        } else {
+                            ModexProviderSetupView(provider: target, state: setupState, claudePath: claudePath)
+                        }
                     }
                 }
             } else {

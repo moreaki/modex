@@ -23,14 +23,32 @@ struct ModexProviderSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if provider == .claude && !connected && status?.busy != true {
+                Text(ModexStrings.text(handoff == .active ? "claude.setup.pendingHelp" : "dashboard.provider.claudeAuthorizationHelp"))
+                    .font(.caption).foregroundStyle(palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 if status?.busy == true || checking || handoff == .opening { ProgressView().controlSize(.small) }
                 if installed && status?.busy != true {
                     if !connected && handoff != .opening && handoff != .active {
-                        Button { state.openSignIn(provider, preferredApp: terminalApp) } label: {
-                            Label(ModexStrings.text("providers.setup.signIn"), systemImage: "arrow.up.right.square")
+                        if provider == .claude {
+                            Menu(ModexStrings.text("providers.setup.signIn")) {
+                                Button(ModexStrings.text("providers.setup.claudeSubscription")) {
+                                    state.openSignIn(.claude, preferredApp: terminalApp)
+                                }
+                                Button(ModexStrings.text("providers.setup.claudeConsole")) {
+                                    state.openSignIn(.claude, preferredApp: terminalApp, claudeLogin: .console)
+                                }
+                            }
+                            .fixedSize()
+                            .disabled(checking)
+                        } else {
+                            Button { state.openSignIn(provider, preferredApp: terminalApp) } label: {
+                                Label(ModexStrings.text("providers.setup.signIn"), systemImage: "arrow.up.right.square")
+                            }
+                            .disabled(checking)
                         }
-                        .disabled(checking)
                     }
                     Button(ModexStrings.text(provider == .antigravity ? "providers.checkQuota" : "dashboard.provider.checkSignIn")) {
                         if provider == .antigravity { state.checkGoogleQuota() }
@@ -55,11 +73,6 @@ struct ModexProviderSetupView: View {
             }
             if installed && status?.busy != true {
                 Text(connectionLabel).font(.caption).foregroundStyle(palette.secondaryText)
-                if provider == .claude && !connected && (handoff == .active || state.claudeSignIn?.loggedIn == false) {
-                    Text(ModexStrings.text("dashboard.provider.claudeAuthorizationHelp"))
-                        .font(.caption).foregroundStyle(palette.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
             if !installed || handoff == .failed || status == .verificationFailed {
                 Link(ModexStrings.text("providers.setup.guide"), destination: provider.guide).font(.caption)
